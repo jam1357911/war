@@ -1,0 +1,3022 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Tactical War 戰術戰爭</title>
+<style>
+  :root{
+    --bg:#0b1218;
+    --panel:#131d26;
+    --panel-2:#1a2733;
+    --panel-3:#223243;
+    --border:#2b3d4d;
+    --text:#e8eff5;
+    --muted:#9db0c0;
+    --accent:#f2b84b;
+    --accent-soft:#ffd98a;
+    --red:#e04545;
+    --blue:#2f7fe0;
+    --green:#39d98a;
+    --danger:#ff6b5e;
+    --radius:10px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+  }
+  *{ box-sizing:border-box; }
+  html, body{ margin:0; padding:0; background:var(--bg); color:var(--text); font-family:var(--font); }
+  body{ overflow:hidden; -webkit-font-smoothing:antialiased; }
+  button{ font-family:inherit; }
+  h1,h2,h3,p{ margin:0; }
+  .hidden{ display:none !important; }
+
+  #app{ position:relative; width:100vw; height:100vh; height:100dvh; overflow:hidden; }
+  .screen{ position:absolute; inset:0; }
+
+  /* ============ Buttons ============ */
+  .btn{
+    appearance:none; -webkit-appearance:none;
+    display:inline-flex; align-items:center; justify-content:center; gap:6px;
+    min-height:44px; padding:10px 16px;
+    border-radius:9px; border:1px solid var(--border);
+    background:#1d2b38; color:var(--text);
+    font-size:15px; font-weight:700; line-height:1.2;
+    cursor:pointer; touch-action:manipulation; user-select:none;
+    transition:background .15s ease, border-color .15s ease, transform .08s ease, box-shadow .15s ease, opacity .15s ease;
+  }
+  .btn:hover:not(:disabled){ background:#26394a; border-color:#3d566c; }
+  .btn:active:not(:disabled){ transform:translateY(1px) scale(.99); }
+  .btn:disabled{ opacity:.38; cursor:not-allowed; }
+  .btn.primary{
+    background:linear-gradient(180deg,#f5bd55,#dc9d2c);
+    border-color:#ffe0a0; color:#201604;
+    box-shadow:0 5px 16px rgba(242,184,75,.18);
+  }
+  .btn.primary:hover:not(:disabled){ background:linear-gradient(180deg,#ffcb68,#e6a737); border-color:#fff0cb; }
+  .btn.secondary{ background:#17232e; }
+  .btn.big{ min-height:56px; font-size:18px; padding:14px 22px; border-radius:11px; }
+  .btn.action{ flex:1 1 0; min-width:74px; padding:10px 8px; }
+  #btn-move.active{ border-color:var(--green); color:#c5ffe4; box-shadow:0 0 0 2px rgba(57,217,138,.28) inset; background:#183a31; }
+  #btn-attack.active{ border-color:var(--danger); color:#ffd4cf; box-shadow:0 0 0 2px rgba(255,107,94,.28) inset; background:#3d2023; }
+
+  /* ============ Main Menu ============ */
+  #screen-menu{
+    display:flex; align-items:center; justify-content:center;
+    padding:24px; overflow-y:auto;
+    background:
+      radial-gradient(circle at 18% 18%, rgba(242,184,75,.14), transparent 42%),
+      radial-gradient(circle at 82% 82%, rgba(47,127,224,.17), transparent 46%),
+      linear-gradient(160deg,#0a1117,#101c26 55%,#0b141b);
+  }
+  #screen-menu::before{
+    content:""; position:absolute; inset:0; pointer-events:none; opacity:.35;
+    background-image:
+      repeating-linear-gradient(60deg, rgba(255,255,255,.035) 0 1px, transparent 1px 54px),
+      repeating-linear-gradient(120deg, rgba(255,255,255,.035) 0 1px, transparent 1px 54px);
+  }
+  .menu-card{ position:relative; width:min(660px,100%); text-align:center; padding:12px 0; }
+  .menu-kicker{ font-size:13px; letter-spacing:.32em; color:var(--accent); font-weight:700; text-transform:uppercase; margin-bottom:10px; }
+  .menu-title{
+    font-size:clamp(42px, 10vw, 82px); line-height:.95; font-weight:900;
+    letter-spacing:.06em; color:#f4f8fb;
+    text-shadow:0 6px 26px rgba(0,0,0,.55), 0 0 32px rgba(242,184,75,.12);
+  }
+  .menu-title span{ color:var(--accent); }
+  .menu-sub{ margin-top:14px; font-size:clamp(18px, 4vw, 26px); font-weight:700; letter-spacing:.24em; color:#c9d8e4; }
+  .menu-desc{ margin:18px auto 0; max-width:500px; color:var(--muted); line-height:1.75; font-size:15px; }
+  .menu-actions{ margin-top:32px; display:flex; flex-direction:column; align-items:center; gap:13px; }
+  .menu-actions .btn{ width:min(300px,100%); }
+  .menu-foot{ margin-top:26px; color:#6f8596; font-size:12px; letter-spacing:.06em; }
+
+  /* ============ Help Modal ============ */
+  .modal{
+    position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center;
+    padding:16px; background:rgba(3,7,11,.74); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px);
+  }
+  .modal-card{
+    width:min(760px,100%); max-height:88vh; max-height:88dvh; overflow-y:auto;
+    background:#141f29; border:1px solid #34495c; border-radius:14px;
+    padding:20px 20px 22px; box-shadow:0 24px 60px rgba(0,0,0,.6);
+  }
+  .modal-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; }
+  .modal-head h2{ font-size:21px; letter-spacing:.03em; }
+  .modal-close{
+    width:40px; height:40px; flex:0 0 auto; border-radius:9px; border:1px solid var(--border);
+    background:#1b2a37; color:var(--text); font-size:20px; cursor:pointer;
+  }
+  .help-body{ color:#cfdbe5; font-size:14px; line-height:1.7; }
+  .help-body h3{ margin:18px 0 6px; font-size:16px; color:var(--accent-soft); }
+  .help-body p{ margin:5px 0; }
+  .help-body ul{ margin:6px 0 6px; padding-left:20px; }
+  .help-body li{ margin:3px 0; }
+  .table-wrap{ overflow-x:auto; margin:8px 0 4px; border-radius:8px; }
+  .help-body table{ border-collapse:collapse; width:100%; min-width:520px; font-size:12.5px; }
+  .help-body th, .help-body td{ border:1px solid #2d4050; padding:6px 8px; text-align:center; }
+  .help-body th{ background:#1c2b38; color:#dbe9f4; font-weight:700; }
+  .help-body td.left, .help-body th.left{ text-align:left; }
+  .help-body .yes{ color:#6fe3a8; font-weight:700; }
+  .help-body .no{ color:#8fa1b1; }
+
+  /* ============ Purchase Screen ============ */
+  #screen-purchase{ display:flex; flex-direction:column; background:linear-gradient(160deg,#0b131a,#101c26); }
+  .purchase-wrap{ flex:1 1 auto; overflow-y:auto; padding:20px 16px 26px; width:100%; }
+  .purchase-inner{ width:min(1180px,100%); margin:0 auto; }
+  .screen-head{ display:flex; align-items:flex-end; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:8px; }
+  .screen-head h1{ font-size:clamp(24px, 4.5vw, 34px); letter-spacing:.03em; }
+  .screen-head .sub{ color:var(--muted); font-size:14px; margin-top:5px; }
+  .credits-pill{
+    display:inline-flex; align-items:baseline; gap:6px; padding:8px 14px; border-radius:999px;
+    background:rgba(242,184,75,.12); border:1px solid rgba(242,184,75,.38); color:var(--accent-soft);
+    font-weight:800; font-size:20px; white-space:nowrap;
+  }
+  .credits-pill small{ font-size:12px; font-weight:600; color:#d8c69f; }
+  .msg{ min-height:22px; margin:8px 0 10px; font-size:13.5px; line-height:1.55; color:#c6d6e3; }
+  .msg.info{ color:#b9cbda; }
+  .msg.good{ color:#7df0ae; }
+  .msg.warn{ color:#ffd479; }
+  .msg.error{ color:#ff948a; }
+
+  .purchase-grid{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; }
+  @media (max-width:1080px){ .purchase-grid{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
+  @media (max-width:680px){ .purchase-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:9px; } }
+
+  .unit-card{
+    background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:13px; display:flex; flex-direction:column; gap:9px; min-width:0;
+    transition:border-color .15s ease, background .15s ease;
+  }
+  .unit-card.purchased{ border-color:rgba(242,184,75,.5); background:#17222d; }
+  .unit-card-head{ display:flex; align-items:center; gap:8px; min-width:0; }
+  .token-icon{
+    width:38px; height:38px; flex:0 0 auto; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+    background:linear-gradient(180deg,#e35b5b,#b63131); border:2px solid #ffb0a8; color:#fff; font-weight:900; font-size:18px;
+    box-shadow:0 3px 8px rgba(0,0,0,.3);
+  }
+  .unit-card-head .name-wrap{ min-width:0; flex:1; }
+  .unit-card-head h3{ font-size:16px; line-height:1.2; }
+  .unit-en{ font-size:10.5px; color:#8499aa; letter-spacing:.05em; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .price{ font-size:17px; font-weight:900; color:var(--accent-soft); white-space:nowrap; }
+  .price small{ font-size:10px; font-weight:600; color:#b5a686; }
+  .stats-mini{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+  .stats-mini div{ background:#101922; border:1px solid #263746; border-radius:7px; padding:4px 2px; text-align:center; }
+  .stats-mini span{ display:block; font-size:10px; color:#8ea2b3; }
+  .stats-mini b{ display:block; font-size:14px; color:#edf5fb; margin-top:1px; }
+  .card-desc{ font-size:11.5px; line-height:1.55; color:#9fb3c4; flex:1; }
+  .qty-row{ display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:2px; }
+  .qty-btn{
+    width:40px; height:40px; flex:0 0 auto; border-radius:9px; border:1px solid var(--border);
+    background:#1d2e3d; color:var(--text); font-size:20px; font-weight:800; cursor:pointer; touch-action:manipulation;
+  }
+  .qty-btn:hover:not(:disabled){ background:#274055; }
+  .qty-btn.plus{ background:#3b3016; border-color:#8f6d25; color:var(--accent-soft); }
+  .qty-btn.plus:hover:not(:disabled){ background:#4b3d1c; }
+  .qty-btn:disabled{ opacity:.35; cursor:not-allowed; }
+  .qty-display{ font-size:12px; color:#a8bac9; text-align:center; white-space:nowrap; }
+  .qty-display b{ color:var(--accent-soft); font-size:16px; margin-left:2px; }
+
+  .purchase-footer{
+    flex:0 0 auto; border-top:1px solid var(--border); background:rgba(10,17,23,.94);
+    padding:10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+  .purchase-footer-inner{ width:min(1180px,100%); margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .purchase-summary{ display:flex; align-items:center; gap:16px; flex-wrap:wrap; font-size:14px; color:#b9cbd9; }
+  .purchase-summary b{ color:var(--accent-soft); font-size:19px; }
+  .purchase-actions{ display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  @media (max-width:560px){
+    .purchase-footer-inner{ gap:8px; }
+    .purchase-actions{ width:100%; }
+    .purchase-actions .btn{ flex:1 1 0; padding:10px 8px; font-size:14px; }
+    .purchase-summary{ width:100%; justify-content:space-between; }
+  }
+
+  /* ============ Board Screen (Deployment & Battle) ============ */
+  #screen-board{ display:flex; flex-direction:row; background:#0a1117; }
+  #canvas-container{ position:relative; flex:1 1 auto; min-width:0; min-height:0; overflow:hidden; background:#0c151d; }
+  #game-canvas{
+    display:block; width:100%; height:100%; touch-action:none;
+    user-select:none; -webkit-user-select:none; cursor:grab; outline:none;
+  }
+  #game-canvas.dragging{ cursor:grabbing; }
+  #map-controls{ position:absolute; top:10px; right:10px; display:flex; flex-direction:column; gap:6px; z-index:5; }
+  #map-controls button{
+    width:40px; height:40px; border-radius:9px; border:1px solid #3a5165;
+    background:rgba(15,26,36,.86); color:#e7f1f9; font-size:19px; font-weight:700;
+    cursor:pointer; touch-action:manipulation; box-shadow:0 3px 10px rgba(0,0,0,.35);
+  }
+  #map-controls button:hover{ background:rgba(30,46,62,.95); }
+
+  #side-panel{
+    width:372px; flex:0 0 372px; min-height:0; overflow-y:auto;
+    background:linear-gradient(180deg,#141f29,#111a23);
+    border-left:1px solid var(--border);
+    padding:14px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+  }
+  .panel{ display:flex; flex-direction:column; gap:10px; }
+  .panel h2{ font-size:19px; letter-spacing:.03em; }
+  .panel .hint{ font-size:12.5px; color:var(--muted); line-height:1.55; }
+  .subhead{ display:flex; justify-content:space-between; align-items:center; font-size:13px; font-weight:700; color:#c7d8e6; margin-top:4px; }
+  .subhead span{ color:var(--accent-soft); font-weight:700; }
+  .unit-list{ display:flex; flex-wrap:wrap; gap:7px; min-height:30px; padding:8px; background:#0f1821; border:1px solid #263746; border-radius:10px; }
+  .empty-note{ color:#728798; font-size:12px; padding:4px 2px; }
+  .pick-chip{
+    display:inline-flex; align-items:center; gap:6px; min-height:38px; padding:4px 10px 4px 4px;
+    border-radius:999px; border:1px solid #33495c; background:#1b2a37; color:var(--text);
+    font-size:13px; font-weight:700; cursor:pointer; touch-action:manipulation;
+  }
+  .pick-chip:hover{ background:#233647; }
+  .pick-chip.selected{ border-color:var(--accent); background:#2d3642; box-shadow:0 0 0 2px rgba(242,184,75,.22); }
+  .pick-chip .mini-token{ width:28px; height:28px; font-size:13px; }
+  .pick-chip.placed{ border-color:#3d5f7f; background:#172738; }
+  .pick-chip .chip-x{ font-size:10px; font-weight:600; color:#93a9bb; margin-left:2px; }
+  .btn-row{ display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
+  .btn-row .btn{ flex:1 1 0; }
+
+  .mini-token{
+    width:30px; height:30px; flex:0 0 auto; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+    color:#fff; font-weight:900; font-size:14px; border:2px solid rgba(255,255,255,.45); line-height:1;
+  }
+  .mini-token.red{ background:linear-gradient(180deg,#e35b5b,#b63131); border-color:#ffc0b9; }
+  .mini-token.blue{ background:linear-gradient(180deg,#4a97ee,#1f5fbe); border-color:#b9d9ff; }
+
+  /* Battle panel */
+  .hud{ background:#0f1922; border:1px solid #26394a; border-radius:11px; padding:10px 11px; display:flex; flex-direction:column; gap:8px; }
+  .hud-row{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+  #hud-turn{ font-weight:800; font-size:16px; letter-spacing:.02em; }
+  .badge{ display:inline-flex; align-items:center; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:800; border:1px solid transparent; white-space:nowrap; }
+  .badge.red{ background:rgba(224,69,69,.18); border-color:rgba(224,69,69,.55); color:#ffaaa3; }
+  .badge.blue{ background:rgba(47,127,224,.2); border-color:rgba(47,127,224,.6); color:#a8ceff; }
+  .badge.neutral{ background:#1b2a37; border-color:#33495c; color:#b7cadb; }
+  .ap-box{ display:flex; align-items:center; gap:7px; font-size:13px; color:#b8cad9; }
+  .ap-pips{ display:inline-flex; gap:4px; }
+  .ap-pip{ width:13px; height:13px; border-radius:50%; background:#243545; border:1px solid #3d5266; display:inline-block; }
+  .ap-pip.filled{ background:radial-gradient(circle at 35% 30%, #ffe6ad, #f2b84b 60%, #c78f25); border-color:#ffe9b7; box-shadow:0 0 7px rgba(242,184,75,.55); }
+  .counts{ display:flex; gap:10px; font-size:12.5px; font-weight:700; align-items:center; }
+  .dot{ display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:4px; vertical-align:middle; }
+  .dot.red{ background:var(--red); box-shadow:0 0 5px rgba(224,69,69,.7); }
+  .dot.blue{ background:var(--blue); box-shadow:0 0 5px rgba(47,127,224,.7); }
+
+  .unit-info{ background:#101b25; border:1px solid #283b4d; border-radius:11px; padding:10px 11px; min-height:124px; }
+  .unit-info-empty{ color:#7f95a8; font-size:13px; line-height:1.6; padding:10px 2px; }
+  .unit-card-battle{ display:flex; flex-direction:column; gap:7px; }
+  .unit-card-top{ display:flex; align-items:center; gap:9px; }
+  .unit-card-top .mini-token{ width:36px; height:36px; font-size:16px; }
+  .unit-card-title{ flex:1; min-width:0; }
+  .unit-card-title strong{ font-size:16px; display:block; line-height:1.2; }
+  .unit-card-title small{ display:block; margin-top:2px; font-size:11px; color:#95a9ba; }
+  .tag{ display:inline-block; font-size:10.5px; font-weight:800; padding:2px 7px; border-radius:999px; background:#22374a; color:#c9dcec; border:1px solid #36516a; white-space:nowrap; }
+  .tag.enemy{ background:rgba(47,127,224,.18); border-color:rgba(47,127,224,.5); color:#b6d6ff; }
+  .tag.own{ background:rgba(224,69,69,.17); border-color:rgba(224,69,69,.5); color:#ffb7b1; }
+  .hp-line{ display:flex; align-items:center; gap:8px; font-size:12px; font-weight:700; color:#d7e4ee; }
+  .hp-bar{ flex:1; height:9px; border-radius:999px; background:#0a1219; border:1px solid #2c4052; overflow:hidden; }
+  .hp-fill{ height:100%; border-radius:999px; background:linear-gradient(90deg,#2fbf7a,#7be8aa); transition:width .2s ease; }
+  .hp-fill.mid{ background:linear-gradient(90deg,#c9972a,#ffd166); }
+  .hp-fill.low{ background:linear-gradient(90deg,#b23a32,#ff8074); }
+  .stat-grid{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; }
+  .stat-grid div{ background:#0c151d; border:1px solid #243647; border-radius:7px; text-align:center; padding:4px 2px; }
+  .stat-grid span{ display:block; font-size:10px; color:#8399ab; }
+  .stat-grid b{ display:block; font-size:14px; margin-top:1px; color:#eef6fc; }
+  .unit-meta{ font-size:11.5px; line-height:1.5; color:#9fb4c5; }
+
+  .legend{ margin-top:4px; border-top:1px solid #26394a; padding-top:9px; font-size:12px; color:#9fb3c4; }
+  .legend summary{ cursor:pointer; font-weight:700; color:#b8cbda; padding:4px 0; }
+  .legend-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px 10px; margin-top:6px; }
+  .legend-item{ display:flex; align-items:center; gap:6px; line-height:1.35; }
+  .swatch{ width:14px; height:14px; flex:0 0 auto; border-radius:3px; border:1px solid rgba(0,0,0,.45); }
+  .legend-notes{ margin-top:8px; font-size:11px; line-height:1.6; color:#8ea3b5; }
+
+  /* ============ Game Over Modal ============ */
+  .gameover-card{ width:min(540px,100%); text-align:center; }
+  .gameover-title{ font-size:clamp(34px, 8vw, 48px); font-weight:900; letter-spacing:.08em; margin:4px 0 4px; }
+  .gameover-title.win{ color:#77f0ad; text-shadow:0 0 26px rgba(57,217,138,.3); }
+  .gameover-title.lose{ color:#ff8c82; text-shadow:0 0 26px rgba(255,107,94,.25); }
+  .gameover-sub{ color:#b6c9d9; font-size:14px; margin-bottom:14px; }
+  .go-stats{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0; }
+  .go-stats div{ background:#0f1922; border:1px solid #2a3d4e; border-radius:10px; padding:9px 4px; }
+  .go-stats span{ display:block; font-size:11px; color:#8fa4b6; }
+  .go-stats b{ display:block; font-size:22px; margin-top:2px; color:#f2f7fb; }
+  .go-forces{ display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:12px 0 16px; text-align:left; }
+  .go-force{ background:#0f1922; border:1px solid #2a3d4e; border-radius:10px; padding:9px 10px; min-width:0; }
+  .go-force h4{ margin:0 0 6px; font-size:12.5px; color:#c9dcec; }
+  .go-force ul{ margin:0; padding:0; list-style:none; display:flex; flex-direction:column; gap:4px; font-size:12px; color:#aebfce; }
+  .go-force li{ white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .go-actions{ display:flex; gap:9px; justify-content:center; flex-wrap:wrap; }
+  .go-actions .btn{ flex:1 1 150px; max-width:220px; }
+
+  /* ============ Tablet / Mobile ============ */
+  @media (max-width: 820px){
+    #screen-board{ flex-direction:column; }
+    #side-panel{
+      width:100%; flex:0 0 auto; max-height:44vh; max-height:44dvh;
+      border-left:none; border-top:1px solid var(--border);
+      padding:10px 12px calc(12px + env(safe-area-inset-bottom, 0px));
+    }
+    #canvas-container{ min-height:180px; }
+    .panel{ gap:8px; }
+    .panel h2{ font-size:17px; }
+    .unit-info{ min-height:0; }
+    .hud{ padding:8px 10px; gap:6px; }
+    #hud-turn{ font-size:15px; }
+    .legend{ padding-top:7px; }
+    #map-controls{ top:8px; right:8px; gap:5px; }
+    #map-controls button{ width:38px; height:38px; font-size:18px; }
+  }
+  @media (max-width: 520px){
+    .purchase-wrap{ padding:14px 10px 20px; }
+    .unit-card{ padding:10px; gap:7px; }
+    .unit-card-head{ gap:6px; }
+    .token-icon{ width:32px; height:32px; font-size:15px; }
+    .unit-card-head h3{ font-size:14px; }
+    .price{ font-size:15px; }
+    .card-desc{ font-size:11px; }
+    .qty-btn{ width:38px; height:38px; }
+    .stats-mini b{ font-size:13px; }
+    .go-forces{ grid-template-columns:1fr 1fr; gap:7px; }
+    .go-force{ padding:8px; }
+  }
+  @media (max-height: 540px) and (orientation: landscape){
+    #screen-board{ flex-direction:row; }
+    #side-panel{ width:min(42vw, 340px); flex:0 0 min(42vw,340px); max-height:none; border-left:1px solid var(--border); border-top:none; padding:8px 10px; }
+    #canvas-container{ min-height:0; }
+    .legend{ display:none; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= MAIN MENU ================= -->
+  <section id="screen-menu" class="screen" aria-label="主選單">
+    <div class="menu-card">
+      <div class="menu-kicker">Turn-Based Tactical Warfare</div>
+      <h1 class="menu-title">TACTICAL <span>WAR</span></h1>
+      <div class="menu-sub">戰術戰爭</div>
+      <p class="menu-desc">運用有限 Credits 購置部隊，部署於六角形戰場，善用地形與兵種配合，在每回合 2 AP 的限制下消滅所有敵軍。</p>
+      <div class="menu-actions">
+        <button type="button" id="btn-menu-start" class="btn primary big">開始遊戲</button>
+        <button type="button" id="btn-menu-help" class="btn secondary big">遊戲說明</button>
+      </div>
+      <div class="menu-foot">15 × 15 六角形地圖 ・ 5 種兵種 ・ 玩家 VS AI</div>
+    </div>
+  </section>
+
+  <!-- ================= PURCHASE ================= -->
+  <section id="screen-purchase" class="screen hidden" aria-label="購買部隊">
+    <div class="purchase-wrap">
+      <div class="purchase-inner">
+        <div class="screen-head">
+          <div>
+            <h1>購買部隊</h1>
+            <div class="sub">使用 1,000 Credits 自由組合你的軍隊（至少購買 1 個單位）。</div>
+          </div>
+          <div class="credits-pill">剩餘 Credits：<span id="purchase-credits">1000</span></div>
+        </div>
+        <p id="purchase-msg" class="msg info" aria-live="polite"></p>
+        <div id="purchase-grid" class="purchase-grid"></div>
+      </div>
+    </div>
+    <footer class="purchase-footer">
+      <div class="purchase-footer-inner">
+        <div class="purchase-summary">
+          <span>已購買部隊：<b id="purchase-total">0</b> 個</span>
+          <span>未使用的 Credits 不會帶入戰鬥</span>
+        </div>
+        <div class="purchase-actions">
+          <button type="button" id="btn-purchase-back" class="btn secondary">返回主選單</button>
+          <button type="button" id="btn-purchase-next" class="btn primary">下一步：部署部隊</button>
+        </div>
+      </div>
+    </footer>
+  </section>
+
+  <!-- ================= BOARD (DEPLOYMENT / BATTLE) ================= -->
+  <section id="screen-board" class="screen hidden" aria-label="戰場">
+    <div id="canvas-container">
+      <canvas id="game-canvas" aria-label="六角形戰場地圖"></canvas>
+      <div id="map-controls" aria-label="地圖縮放控制">
+        <button type="button" id="btn-zoom-in" title="放大" aria-label="放大地圖">＋</button>
+        <button type="button" id="btn-zoom-out" title="縮小" aria-label="縮小地圖">－</button>
+        <button type="button" id="btn-fit-map" title="適合畫面" aria-label="地圖適合畫面">⤢</button>
+      </div>
+    </div>
+
+    <aside id="side-panel">
+      <!-- Deployment Panel -->
+      <div id="panel-deploy" class="panel hidden">
+        <h2>部隊部署</h2>
+        <p class="hint">紅軍部署區為地圖最左側 3 列。選擇待部署部隊，再點擊綠色高亮格放置；每格可同時容納 1 個地面單位與 1 個空中單位。</p>
+        <div class="subhead">尚未部署 <span id="deploy-pending-count">0</span></div>
+        <div id="deploy-pending-list" class="unit-list"></div>
+        <div class="subhead">已部署 <span id="deploy-placed-count">0</span></div>
+        <div id="deploy-placed-list" class="unit-list"></div>
+        <div class="btn-row">
+          <button type="button" id="btn-clear-deploy" class="btn secondary">清除部署</button>
+          <button type="button" id="btn-start-battle" class="btn primary">開始戰鬥</button>
+        </div>
+        <p id="deploy-msg" class="msg info" aria-live="polite"></p>
+        <p class="hint">提示：點擊地圖上已部署的單位，或點擊下方已部署清單中的單位，可將其撤下重新部署。</p>
+      </div>
+
+      <!-- Battle Panel -->
+      <div id="panel-battle" class="panel hidden">
+        <div class="hud">
+          <div class="hud-row">
+            <span id="hud-turn">第 1 回合</span>
+            <span id="hud-side" class="badge red">紅軍（玩家）</span>
+          </div>
+          <div class="hud-row">
+            <div class="ap-box"><span>行動點</span><span id="hud-ap" class="ap-pips"></span><span id="hud-ap-text">2 / 2</span></div>
+            <div id="hud-counts" class="counts"></div>
+          </div>
+        </div>
+
+        <div id="unit-info" class="unit-info"></div>
+
+        <div class="btn-row battle-actions">
+          <button type="button" id="btn-move" class="btn action">移動</button>
+          <button type="button" id="btn-attack" class="btn action">攻擊</button>
+          <button type="button" id="btn-end-turn" class="btn primary">結束回合</button>
+        </div>
+        <p id="battle-msg" class="msg info" aria-live="polite"></p>
+        <details id="panel-legend" class="legend">
+          <summary>地形圖例與顏色提示</summary>
+          <div id="legend-grid" class="legend-grid"></div>
+          <div class="legend-notes">
+            紅軍＝玩家（左側 3 列部署）；藍軍＝AI（右側 3 列部署）。<br>
+            綠色格＝可移動；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
+            每格最多 1 個地面單位 ＋ 1 個空中單位。戰機不受地形限制與地形防禦加成影響。
+          </div>
+        </details>
+      </div>
+    </aside>
+  </section>
+
+  <!-- ================= HELP MODAL ================= -->
+  <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="help-title">遊戲說明</h2>
+        <button type="button" id="btn-help-close" class="modal-close" aria-label="關閉遊戲說明">✕</button>
+      </div>
+      <div id="help-content" class="help-body"></div>
+    </div>
+  </div>
+
+  <!-- ================= GAME OVER MODAL ================= -->
+  <div id="modal-gameover" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+    <div class="modal-card gameover-card">
+      <div id="gameover-content"></div>
+      <div class="go-actions">
+        <button type="button" id="btn-gameover-restart" class="btn primary">重新開始</button>
+        <button type="button" id="btn-gameover-menu" class="btn secondary">返回主選單</button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+'use strict';
+
+/* =========================================================================
+   CONFIG —— 遊戲規則、數值及地圖設定（集中管理，方便調整）
+   ========================================================================= */
+const CONFIG = {
+  MAP_COLS: 15,
+  MAP_ROWS: 15,
+  HEX_SIZE: 36,
+  START_CREDITS: 1000,
+  AP_PER_TURN: 2,
+  MAX_MOVES_PER_UNIT: 1,
+  DEPLOY_COLS: 3,
+
+  // 固定地圖：15 列 x 15 行（紅軍左側、藍軍右側，河流位於中央並有 3 座橋）
+  // P=平原 R=道路 F=森林 M=山地 C=城市 W=河流 B=橋樑 S=沼澤
+  MAP_LAYOUT: [
+    "FPRPFFSWSFFPRPF",
+    "PRRPFMSWSMFPRRP",
+    "PPRCRRRBRRRCRPP",
+    "SPRPFSSWSSFPRPS",
+    "PRRPFFSWSFFPRRP",
+    "PRPPMSSWSSMPPRP",
+    "PRPPPFSWSFPPPRP",
+    "CRRRCRRBRRCRRRC",
+    "PRPPPFSWSFPPPRP",
+    "PRPPMSSWSSMPPRP",
+    "PRRPFFSWSFFPRRP",
+    "PPRPFSSWSSFPRPP",
+    "PPRCRRRBRRRCRPP",
+    "MRRPFMMWMMFPRRM",
+    "PPRPFFMWMFFPRPP"
+  ],
+
+  // AI 固定購買組合（總價 1,000 Credits）
+  AI_PURCHASE: ['aircraft', 'artillery', 'antiAir', 'infantry', 'infantry', 'infantry'],
+
+  // AI 預設部署位置（如不合法會自動尋找後備合法位置）
+  AI_DEPLOYMENT: [
+    { type: 'aircraft', col: 14, row: 7 },
+    { type: 'artillery', col: 13, row: 7 },
+    { type: 'antiAir', col: 12, row: 8 },
+    { type: 'infantry', col: 12, row: 6 },
+    { type: 'infantry', col: 13, row: 6 },
+    { type: 'infantry', col: 12, row: 5 }
+  ],
+
+  COLORS: {
+    red: '#d94a4a',
+    redDark: '#7a1a1a',
+    redLight: '#ffb3ad',
+    blue: '#3178d8',
+    blueDark: '#153a73',
+    blueLight: '#b3d4ff',
+    select: '#ffd54f',
+    moveFill: 'rgba(46, 204, 113, 0.26)',
+    moveStroke: 'rgba(87, 235, 154, 0.95)',
+    attackFill: 'rgba(231, 76, 60, 0.25)',
+    attackStroke: 'rgba(255, 104, 88, 0.98)'
+  }
+};
+
+const UNIT_ORDER = ['infantry', 'tank', 'artillery', 'aircraft', 'antiAir'];
+
+// 所有兵種數值集中管理
+const UNIT_TYPES = {
+  infantry: {
+    name: '步兵', en: 'Infantry', short: '步',
+    cost: 100, hp: 100, attack: 20, move: 3, range: 2,
+    layer: 'ground', targets: ['ground'],
+    maxAttacks: 2, canAttackAfterMove: true,
+    desc: '可進入森林、山地、城市及沼澤，並利用地形減傷。可攻擊地面單位，不能攻擊戰機。'
+  },
+  tank: {
+    name: '坦克', en: 'Tank', short: '坦',
+    cost: 250, hp: 250, attack: 60, move: 4, range: 3,
+    layer: 'ground', targets: ['ground'],
+    maxAttacks: 2, canAttackAfterMove: true,
+    desc: '高 HP、攻擊力強。不能進入森林、山地及沼澤。可攻擊地面單位，不能攻擊戰機。'
+  },
+  artillery: {
+    name: '大炮', en: 'Artillery', short: '炮',
+    cost: 200, hp: 120, attack: 90, move: 1, range: 6,
+    layer: 'ground', targets: ['ground'],
+    maxAttacks: 1, canAttackAfterMove: false,
+    desc: '遠距離攻擊（射程 6）。移動後不能於同一回合攻擊，每回合最多攻擊 1 次；可攻擊地面單位。'
+  },
+  aircraft: {
+    name: '戰機', en: 'Aircraft', short: '機',
+    cost: 350, hp: 150, attack: 80, move: 8, range: 4,
+    layer: 'air', targets: ['ground'],
+    maxAttacks: 1, canAttackAfterMove: true,
+    desc: '移動 8，不受地形限制，可飛越地面部隊。只能攻擊地面單位，不能攻擊其他戰機，每回合最多攻擊 1 次。'
+  },
+  antiAir: {
+    name: '防空車', en: 'Anti-Air', short: '防',
+    cost: 150, hp: 120, attack: 70, move: 3, range: 5,
+    layer: 'ground', targets: ['air'],
+    maxAttacks: 2, canAttackAfterMove: true,
+    desc: '射程 5，專門攻擊戰機，不能攻擊地面單位。不能進入森林、山地及沼澤。'
+  }
+};
+
+// 所有地形設定集中管理
+const TERRAINS = {
+  plain: {
+    name: '平原', color: '#aebf83', detail: '#6f8a4e',
+    passable: { infantry: true, tank: true, artillery: true, aircraft: true, antiAir: true },
+    infantryDefense: 1.0, defenseText: '無防禦加成'
+  },
+  road: {
+    name: '道路', color: '#d9c497', detail: '#a58b5e',
+    passable: { infantry: true, tank: true, artillery: true, aircraft: true, antiAir: true },
+    infantryDefense: 1.0, defenseText: '無防禦加成'
+  },
+  forest: {
+    name: '森林', color: '#4c8a60', detail: '#2c5c42',
+    passable: { infantry: true, tank: false, artillery: false, aircraft: true, antiAir: false },
+    infantryDefense: 0.7, defenseText: '步兵受到傷害 -30%'
+  },
+  mountain: {
+    name: '山地', color: '#989087', detail: '#635b54',
+    passable: { infantry: true, tank: false, artillery: false, aircraft: true, antiAir: false },
+    infantryDefense: 0.6, defenseText: '步兵受到傷害 -40%'
+  },
+  city: {
+    name: '城市', color: '#aca3c4', detail: '#6c6585',
+    passable: { infantry: true, tank: true, artillery: false, aircraft: true, antiAir: true },
+    infantryDefense: 0.5, defenseText: '步兵受到傷害 -50%'
+  },
+  river: {
+    name: '河流', color: '#63b4e8', detail: '#e6f7ff',
+    passable: { infantry: false, tank: false, artillery: false, aircraft: true, antiAir: false },
+    infantryDefense: 1.0, defenseText: '地面單位不可進入（僅戰機可進入）'
+  },
+  bridge: {
+    name: '橋樑', color: '#c6975d', detail: '#7c562d',
+    passable: { infantry: true, tank: true, artillery: true, aircraft: true, antiAir: true },
+    infantryDefense: 1.0, defenseText: '無防禦加成'
+  },
+  swamp: {
+    name: '沼澤', color: '#7b9a8d', detail: '#3f655e',
+    passable: { infantry: true, tank: false, artillery: false, aircraft: true, antiAir: false },
+    infantryDefense: 1.0, defenseText: '無防禦加成'
+  }
+};
+
+const TERRAIN_ORDER = ['plain', 'road', 'forest', 'mountain', 'city', 'river', 'bridge', 'swamp'];
+const TERRAIN_BY_CHAR = { P: 'plain', R: 'road', F: 'forest', M: 'mountain', C: 'city', W: 'river', B: 'bridge', S: 'swamp' };
+
+/* =========================================================================
+   GAME_STATE —— 目前遊戲狀態
+   ========================================================================= */
+const GAME_STATE = {
+  phase: 'MAIN_MENU', // MAIN_MENU | ARMY_PURCHASE | UNIT_DEPLOYMENT | BATTLE | GAME_OVER
+  credits: CONFIG.START_CREDITS,
+  purchase: { infantry: 0, tank: 0, artillery: 0, aircraft: 0, antiAir: 0 },
+
+  deployPool: [],
+  nextPoolId: 1,
+  deploySelectedPid: null,
+
+  units: [],
+  nextUnitId: 1,
+
+  battle: {
+    turn: 1,
+    side: 'red',
+    ap: CONFIG.AP_PER_TURN,
+    selectedUnitId: null,
+    infoUnitId: null,
+    mode: 'both' // both | move | attack
+  },
+
+  ai: { running: false, token: 0 },
+
+  effects: [],
+  gameOver: null,
+
+  camera: {
+    zoom: 1, panX: 0, panY: 0, fitZoom: 1, autoFit: true,
+    initialized: false, vw: 0, vh: 0, dpr: 1, hover: null
+  },
+
+  ui: {
+    purchaseMessage: { text: '', tone: 'info' },
+    deployMessage: { text: '', tone: 'info' },
+    battleMessage: { text: '', tone: 'info' }
+  }
+};
+
+/* =========================================================================
+   MAP_SYSTEM —— 地圖資料及座標
+   ========================================================================= */
+const MAP_SYSTEM = (() => {
+  const COLS = CONFIG.MAP_COLS;
+  const ROWS = CONFIG.MAP_ROWS;
+  const tiles = [];
+
+  const inBounds = (col, row) =>
+    Number.isInteger(col) && Number.isInteger(row) && col >= 0 && col < COLS && row >= 0 && row < ROWS;
+  const tileIndex = (col, row) => row * COLS + col;
+
+  CONFIG.MAP_LAYOUT.forEach((line, row) => {
+    for (let col = 0; col < COLS; col++) {
+      const ch = line[col];
+      const terrain = TERRAIN_BY_CHAR[ch] || 'plain';
+      tiles[tileIndex(col, row)] = { col, row, terrain };
+    }
+  });
+
+  function getTile(col, row) {
+    if (!inBounds(col, row)) return null;
+    return tiles[tileIndex(col, row)] || null;
+  }
+  function getTerrain(col, row) {
+    const t = getTile(col, row);
+    return t ? TERRAINS[t.terrain] : null;
+  }
+  function allTiles() { return tiles; }
+  function inDeployZone(side, col, row) {
+    if (!inBounds(col, row)) return false;
+    return side === 'red' ? col < CONFIG.DEPLOY_COLS : col >= COLS - CONFIG.DEPLOY_COLS;
+  }
+
+  return { COLS, ROWS, inBounds, tileIndex, getTile, getTerrain, allTiles, inDeployZone };
+})();
+
+/* =========================================================================
+   HEX_GRID —— 六角形距離、相鄰格及畫面座標換算（pointy-top / odd-r offset）
+   ========================================================================= */
+const HEX_GRID = (() => {
+  const SQRT3 = Math.sqrt(3);
+  const S = CONFIG.HEX_SIZE;
+  const AXIAL_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
+
+  function toAxial(col, row) {
+    return { q: col - Math.floor(row / 2), r: row };
+  }
+  function fromAxial(q, r) {
+    return { col: q + Math.floor(r / 2), row: r };
+  }
+  function neighbors(col, row) {
+    const a = toAxial(col, row);
+    const result = [];
+    for (const [dq, dr] of AXIAL_DIRS) {
+      const p = fromAxial(a.q + dq, a.r + dr);
+      if (MAP_SYSTEM.inBounds(p.col, p.row)) result.push(p);
+    }
+    return result;
+  }
+  function distance(a, b) {
+    const aa = toAxial(a.col, a.row);
+    const bb = toAxial(b.col, b.row);
+    const dq = aa.q - bb.q;
+    const dr = aa.r - bb.r;
+    return (Math.abs(dq) + Math.abs(dq + dr) + Math.abs(dr)) / 2;
+  }
+  function distanceCols(c1, r1, c2, r2) {
+    return distance({ col: c1, row: r1 }, { col: c2, row: r2 });
+  }
+  function tileToWorld(col, row) {
+    return {
+      x: S * SQRT3 * (col + 0.5 * (row & 1)),
+      y: S * 1.5 * row
+    };
+  }
+  function worldToTile(wx, wy) {
+    const qf = (SQRT3 / 3 * wx - wy / 3) / S;
+    const rf = (2 / 3 * wy) / S;
+    let cx = qf, cz = rf, cy = -cx - cz;
+    let rx = Math.round(cx), ry = Math.round(cy), rz = Math.round(cz);
+    const dx = Math.abs(rx - cx), dy = Math.abs(ry - cy), dz = Math.abs(rz - cz);
+    if (dx > dy && dx > dz) rx = -ry - rz;
+    else if (dy > dz) ry = -rx - rz;
+    else rz = -rx - ry;
+    const q = rx, r = rz;
+    const col = q + Math.floor(r / 2);
+    if (!MAP_SYSTEM.inBounds(col, r)) return null;
+    return { col, row: r };
+  }
+  function hexCorners(cx, cy, radius) {
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + i * Math.PI / 3;
+      pts.push({ x: cx + radius * Math.cos(a), y: cy + radius * Math.sin(a) });
+    }
+    return pts;
+  }
+
+  return { SQRT3, AXIAL_DIRS, toAxial, fromAxial, neighbors, distance, distanceCols, tileToWorld, worldToTile, hexCorners };
+})();
+
+/* =========================================================================
+   TERRAIN_SYSTEM —— 地形通行限制與防禦加成
+   ========================================================================= */
+const TERRAIN_SYSTEM = {
+  isPassable(unitType, col, row) {
+    const terrain = MAP_SYSTEM.getTerrain(col, row);
+    if (!terrain) return false;
+    // 重要規則：戰機不受任何地形通行限制
+    if (UNIT_TYPES[unitType].layer === 'air') return true;
+    return terrain.passable[unitType] === true;
+  },
+  getIncomingDamageMultiplier(targetUnit) {
+    if (!targetUnit) return 1;
+    // 地形防禦加成只影響地面步兵；戰機與其他地面單位不受影響
+    if (targetUnit.layer !== 'ground') return 1;
+    if (targetUnit.type !== 'infantry') return 1;
+    const terrain = MAP_SYSTEM.getTerrain(targetUnit.col, targetUnit.row);
+    if (!terrain) return 1;
+    return typeof terrain.infantryDefense === 'number' ? terrain.infantryDefense : 1;
+  },
+  getTerrainName(col, row) {
+    const t = MAP_SYSTEM.getTerrain(col, row);
+    return t ? t.name : '';
+  }
+};
+
+/* =========================================================================
+   UNIT_SYSTEM —— 單位資料與狀態
+   ========================================================================= */
+const UNIT_SYSTEM = {
+  createUnit(id, type, side, col, row) {
+    const def = UNIT_TYPES[type];
+    return {
+      id, type, side,
+      layer: def.layer,
+      col, row,
+      hp: def.hp,
+      maxHp: def.hp,
+      movedThisTurn: false,
+      attacksThisTurn: 0,
+      anim: null,
+      aiOldPos: null,
+      aiTurnStart: null
+    };
+  },
+  nextUnitId() {
+    const id = 'u' + GAME_STATE.nextUnitId;
+    GAME_STATE.nextUnitId += 1;
+    return id;
+  },
+  getUnitById(id) {
+    if (!id) return null;
+    return GAME_STATE.units.find(u => u.id === id) || null;
+  },
+  getUnitAtLayer(col, row, layer) {
+    return GAME_STATE.units.find(u => u.col === col && u.row === row && u.layer === layer && u.hp > 0) || null;
+  },
+  getUnitsAt(col, row) {
+    return GAME_STATE.units.filter(u => u.col === col && u.row === row && u.hp > 0);
+  },
+  getAliveUnits(side) {
+    return GAME_STATE.units.filter(u => (side ? u.side === side : true) && u.hp > 0);
+  },
+  countAlive(side) {
+    return GAME_STATE.units.reduce((n, u) => n + (u.side === side && u.hp > 0 ? 1 : 0), 0);
+  },
+  removeUnit(unitId) {
+    const i = GAME_STATE.units.findIndex(u => u.id === unitId);
+    if (i < 0) return null;
+    return GAME_STATE.units.splice(i, 1)[0];
+  },
+  resetTurnFlags(side) {
+    for (const u of GAME_STATE.units) {
+      if (u.side === side) {
+        u.movedThisTurn = false;
+        u.attacksThisTurn = 0;
+      }
+    }
+  },
+  canAttackLayer(attacker, target) {
+    if (!attacker || !target) return false;
+    return UNIT_TYPES[attacker.type].targets.includes(target.layer);
+  }
+};
+
+/* =========================================================================
+   PURCHASE_SYSTEM —— 購買與 Credits
+   ========================================================================= */
+const PURCHASE_SYSTEM = {
+  reset() {
+    GAME_STATE.credits = CONFIG.START_CREDITS;
+    for (const type of UNIT_ORDER) GAME_STATE.purchase[type] = 0;
+  },
+  getTotalCount() {
+    return UNIT_ORDER.reduce((sum, type) => sum + GAME_STATE.purchase[type], 0);
+  },
+  buy(type) {
+    const def = UNIT_TYPES[type];
+    if (!def) return { ok: false, reason: '未知兵種' };
+    if (GAME_STATE.credits < def.cost) return { ok: false, reason: `Credits 不足，無法購買 ${def.name}。` };
+    GAME_STATE.credits -= def.cost;
+    GAME_STATE.purchase[type] += 1;
+    return { ok: true, type, credits: GAME_STATE.credits };
+  },
+  remove(type) {
+    const def = UNIT_TYPES[type];
+    if (!def) return { ok: false, reason: '未知兵種' };
+    if (GAME_STATE.purchase[type] <= 0) return { ok: false, reason: `尚未購買 ${def.name}。` };
+    GAME_STATE.purchase[type] -= 1;
+    GAME_STATE.credits += def.cost;
+    return { ok: true, type, credits: GAME_STATE.credits };
+  },
+  buildOrder() {
+    const total = this.getTotalCount();
+    if (total < 1) return { ok: false, reason: '必須至少購買 1 個單位。' };
+    const order = [];
+    for (const type of UNIT_ORDER) {
+      for (let i = 0; i < GAME_STATE.purchase[type]; i++) order.push(type);
+    }
+    return { ok: true, order };
+  },
+  getAIPurchaseCost() {
+    return CONFIG.AI_PURCHASE.reduce((sum, type) => sum + UNIT_TYPES[type].cost, 0);
+  }
+};
+
+/* =========================================================================
+   VICTORY_SYSTEM —— 勝負判定
+   ========================================================================= */
+const VICTORY_SYSTEM = {
+  evaluate() {
+    if (GAME_STATE.phase !== 'BATTLE') return null;
+    const redAlive = UNIT_SYSTEM.countAlive('red');
+    const blueAlive = UNIT_SYSTEM.countAlive('blue');
+    if (redAlive > 0 && blueAlive > 0) return null;
+
+    const winner = blueAlive === 0 ? 'red' : 'blue';
+    GAME_STATE.phase = 'GAME_OVER';
+    GAME_STATE.battle.selectedUnitId = null;
+    GAME_STATE.battle.infoUnitId = null;
+    GAME_STATE.battle.mode = 'both';
+    GAME_STATE.ai.running = false;
+    GAME_STATE.ai.token += 1; // invalidate pending AI timers
+
+    GAME_STATE.gameOver = {
+      winner,
+      turns: GAME_STATE.battle.turn,
+      redRemaining: redAlive,
+      blueRemaining: blueAlive,
+      redUnits: GAME_STATE.units.filter(u => u.side === 'red').map(u => ({
+        type: u.type, hp: u.hp, maxHp: u.maxHp, col: u.col, row: u.row
+      })),
+      blueUnits: GAME_STATE.units.filter(u => u.side === 'blue').map(u => ({
+        type: u.type, hp: u.hp, maxHp: u.maxHp, col: u.col, row: u.row
+      }))
+    };
+    return GAME_STATE.gameOver;
+  }
+};
+
+/* =========================================================================
+   DEPLOYMENT_SYSTEM —— 部隊部署
+   ========================================================================= */
+const DEPLOYMENT_SYSTEM = {
+  enterDeployment(order) {
+    GAME_STATE.phase = 'UNIT_DEPLOYMENT';
+    GAME_STATE.ai.running = false;
+    GAME_STATE.ai.token += 1;
+    GAME_STATE.units = [];
+    GAME_STATE.nextUnitId = 1;
+    GAME_STATE.effects = [];
+    GAME_STATE.gameOver = null;
+    GAME_STATE.deployPool = order.map(type => ({ pid: GAME_STATE.nextPoolId++, type }));
+    GAME_STATE.deploySelectedPid = null;
+    GAME_STATE.battle = { turn: 1, side: 'red', ap: CONFIG.AP_PER_TURN, selectedUnitId: null, infoUnitId: null, mode: 'both' };
+    GAME_STATE.camera.autoFit = true;
+    GAME_STATE.ui.deployMessage = { text: '請選擇要部署的部隊，然後點擊左側部署區的綠色格。', tone: 'info' };
+  },
+  getPendingItem(pid) {
+    return GAME_STATE.deployPool.find(item => item.pid === pid) || null;
+  },
+  selectPending(pid) {
+    if (GAME_STATE.deploySelectedPid === pid) {
+      GAME_STATE.deploySelectedPid = null;
+      return { ok: true, selected: null };
+    }
+    const item = this.getPendingItem(pid);
+    if (!item) return { ok: false, reason: '找不到待部署部隊。' };
+    GAME_STATE.deploySelectedPid = pid;
+    return { ok: true, selected: item };
+  },
+  canDeployAt(side, type, col, row) {
+    if (!MAP_SYSTEM.inBounds(col, row)) return false;
+    if (!MAP_SYSTEM.inDeployZone(side, col, row)) return false;
+    if (!TERRAIN_SYSTEM.isPassable(type, col, row)) return false;
+    const layer = UNIT_TYPES[type].layer;
+    // 同層只能容納一個單位；地面與空中可共存於同一格
+    if (UNIT_SYSTEM.getUnitAtLayer(col, row, layer)) return false;
+    return true;
+  },
+  getLegalDeployTiles(side, type) {
+    const result = [];
+    for (const tile of MAP_SYSTEM.allTiles()) {
+      if (this.canDeployAt(side, type, tile.col, tile.row)) result.push({ col: tile.col, row: tile.row });
+    }
+    return result;
+  },
+  placePending(pid, col, row) {
+    if (GAME_STATE.phase !== 'UNIT_DEPLOYMENT') return { ok: false, reason: '目前不在部署階段。' };
+    const idx = GAME_STATE.deployPool.findIndex(item => item.pid === pid);
+    if (idx < 0) return { ok: false, reason: '找不到待部署部隊。' };
+    const item = GAME_STATE.deployPool[idx];
+    if (!this.canDeployAt('red', item.type, col, row)) {
+      return { ok: false, reason: '此格無法部署：需位於部署區、符合地形限制且同層未被佔用。' };
+    }
+    const unit = UNIT_SYSTEM.createUnit(UNIT_SYSTEM.nextUnitId(), item.type, 'red', col, row);
+    GAME_STATE.units.push(unit);
+    GAME_STATE.deployPool.splice(idx, 1);
+    if (GAME_STATE.deploySelectedPid === pid) GAME_STATE.deploySelectedPid = null;
+    return { ok: true, unit };
+  },
+  undeployUnit(unitId) {
+    if (GAME_STATE.phase !== 'UNIT_DEPLOYMENT') return { ok: false, reason: '目前不在部署階段。' };
+    const idx = GAME_STATE.units.findIndex(u => u.id === unitId && u.side === 'red');
+    if (idx < 0) return { ok: false, reason: '找不到已部署單位。' };
+    const unit = GAME_STATE.units.splice(idx, 1)[0];
+    const item = { pid: GAME_STATE.nextPoolId++, type: unit.type };
+    GAME_STATE.deployPool.push(item);
+    GAME_STATE.deploySelectedPid = item.pid;
+    return { ok: true, item };
+  },
+  clearDeployment() {
+    if (GAME_STATE.phase !== 'UNIT_DEPLOYMENT') return { ok: false, reason: '目前不在部署階段。' };
+    const redUnits = GAME_STATE.units.filter(u => u.side === 'red');
+    GAME_STATE.units = GAME_STATE.units.filter(u => u.side !== 'red');
+    for (const u of redUnits) {
+      GAME_STATE.deployPool.push({ pid: GAME_STATE.nextPoolId++, type: u.type });
+    }
+    GAME_STATE.deploySelectedPid = null;
+    return { ok: true };
+  },
+  deployAI() {
+    const created = [];
+    const fallbackCols = [];
+    for (let c = MAP_SYSTEM.COLS - CONFIG.DEPLOY_COLS; c < MAP_SYSTEM.COLS; c++) fallbackCols.push(c);
+
+    for (const spec of CONFIG.AI_DEPLOYMENT) {
+      let placed = null;
+      if (this.canDeployAt('blue', spec.type, spec.col, spec.row)) {
+        placed = { col: spec.col, row: spec.row };
+      } else {
+        // 後備：尋找最接近預設位置的合法格
+        let best = null, bestDist = Infinity;
+        const candidates = this.getLegalDeployTiles('blue', spec.type);
+        for (const tile of candidates) {
+          const d = Math.abs(tile.col - spec.col) * 2 + Math.abs(tile.row - spec.row);
+          if (d < bestDist) { bestDist = d; best = tile; }
+        }
+        if (!best && candidates.length) best = candidates[0];
+        placed = best;
+      }
+      if (placed) {
+        const unit = UNIT_SYSTEM.createUnit(UNIT_SYSTEM.nextUnitId(), spec.type, 'blue', placed.col, placed.row);
+        GAME_STATE.units.push(unit);
+        created.push(unit);
+      }
+    }
+    return created;
+  },
+  startBattleFromDeployment() {
+    if (GAME_STATE.phase !== 'UNIT_DEPLOYMENT') return { ok: false, reason: '目前不在部署階段。' };
+    if (GAME_STATE.deployPool.length > 0) return { ok: false, reason: '仍有部隊尚未部署。' };
+    if (UNIT_SYSTEM.countAlive('red') < 1) return { ok: false, reason: '至少需要部署 1 個單位。' };
+
+    this.deployAI();
+    GAME_STATE.phase = 'BATTLE';
+    GAME_STATE.effects = [];
+    GAME_STATE.gameOver = null;
+    GAME_STATE.battle = { turn: 1, side: 'red', ap: CONFIG.AP_PER_TURN, selectedUnitId: null, infoUnitId: null, mode: 'both' };
+    TURN_SYSTEM.startTurn('red', 1);
+    GAME_STATE.ui.battleMessage = { text: '戰鬥開始！第 1 回合：輪到紅軍行動（2 AP）。', tone: 'good' };
+    return { ok: true };
+  }
+};
+
+/* =========================================================================
+   MOVEMENT_SYSTEM —— 路徑搜尋及移動
+   ========================================================================= */
+const MOVEMENT_SYSTEM = {
+  _canPassThrough(unit, col, row) {
+    if (!MAP_SYSTEM.inBounds(col, row)) return false;
+    if (unit.layer === 'air') return true; // 戰機可飛越地形、地面部隊及敵軍
+    if (!TERRAIN_SYSTEM.isPassable(unit.type, col, row)) return false;
+    // 地面單位不能穿越或停留於任何地面單位（己方或敵方）所在格
+    return !UNIT_SYSTEM.getUnitAtLayer(col, row, 'ground');
+  },
+  _canStopAt(unit, col, row) {
+    if (!MAP_SYSTEM.inBounds(col, row)) return false;
+    if (!TERRAIN_SYSTEM.isPassable(unit.type, col, row)) return false;
+    return !UNIT_SYSTEM.getUnitAtLayer(col, row, unit.layer);
+  },
+  computeReachableMap(unit) {
+    const def = UNIT_TYPES[unit.type];
+    const startId = MAP_SYSTEM.tileIndex(unit.col, unit.row);
+    const visited = new Map();
+    visited.set(startId, { col: unit.col, row: unit.row, dist: 0, parent: null });
+    const queue = [startId];
+    let head = 0;
+    while (head < queue.length) {
+      const id = queue[head++];
+      const cur = visited.get(id);
+      if (cur.dist >= def.move) continue;
+      for (const nb of HEX_GRID.neighbors(cur.col, cur.row)) {
+        const nid = MAP_SYSTEM.tileIndex(nb.col, nb.row);
+        if (visited.has(nid)) continue;
+        if (!this._canPassThrough(unit, nb.col, nb.row)) continue;
+        visited.set(nid, { col: nb.col, row: nb.row, dist: cur.dist + 1, parent: id });
+        queue.push(nid);
+      }
+    }
+    return visited;
+  },
+  canMoveNow(unit) {
+    if (!unit || unit.hp <= 0) return { ok: false, reason: '單位不存在。' };
+    if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
+    if (!GAME_STATE.units.includes(unit)) return { ok: false, reason: '單位不存在。' };
+    if (GAME_STATE.battle.side !== unit.side) return { ok: false, reason: '尚未輪到該陣營行動。' };
+    if (GAME_STATE.battle.ap < 1) return { ok: false, reason: 'AP 不足，請結束回合。' };
+    if (unit.movedThisTurn) return { ok: false, reason: '此單位本回合已移動。' };
+    return { ok: true };
+  },
+  getValidMoves(unit) {
+    if (!unit) return [];
+    if (!this.canMoveNow(unit).ok) return [];
+    const visited = this.computeReachableMap(unit);
+    const moves = [];
+    for (const entry of visited.values()) {
+      if (entry.dist > 0 && this._canStopAt(unit, entry.col, entry.row)) {
+        moves.push({ col: entry.col, row: entry.row, dist: entry.dist });
+      }
+    }
+    return moves;
+  },
+  performMove(unitId, col, row) {
+    const unit = UNIT_SYSTEM.getUnitById(unitId);
+    if (!unit) return { ok: false, reason: '單位不存在。' };
+    const check = this.canMoveNow(unit);
+    if (!check.ok) return { ok: false, reason: check.reason };
+    const moves = this.getValidMoves(unit);
+    const target = moves.find(m => m.col === col && m.row === row);
+    if (!target) return { ok: false, reason: '無法移動到該格（地形、距離或佔用限制）。' };
+
+    unit.col = col;
+    unit.row = row;
+    unit.movedThisTurn = true;
+    GAME_STATE.battle.ap -= 1;
+    return { ok: true, unit, apLeft: GAME_STATE.battle.ap };
+  }
+};
+
+/* =========================================================================
+   COMBAT_SYSTEM —— 攻擊與傷害
+   ========================================================================= */
+const COMBAT_SYSTEM = {
+  calcDamage(attacker, target) {
+    const base = UNIT_TYPES[attacker.type].attack;
+    const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(target);
+    return Math.max(0, Math.floor(base * mult + 1e-9));
+  },
+  getAttackReason(attacker, target) {
+    if (!attacker || !target) return '目標不存在。';
+    if (attacker.hp <= 0 || target.hp <= 0) return '單位已不存在。';
+    if (GAME_STATE.phase !== 'BATTLE') return '目前不在戰鬥階段。';
+    if (!GAME_STATE.units.includes(attacker) || !GAME_STATE.units.includes(target)) return '單位已不存在。';
+    if (GAME_STATE.battle.side !== attacker.side) return '尚未輪到該陣營行動。';
+    if (target.side === attacker.side) return '不能攻擊己方單位。';
+    const def = UNIT_TYPES[attacker.type];
+    if (!def.targets.includes(target.layer)) {
+      if (attacker.type === 'antiAir') return '防空車只能攻擊戰機，不能攻擊地面單位。';
+      if (target.layer === 'air') return '此兵種不能攻擊戰機。';
+      return '此兵種無法攻擊該目標。';
+    }
+    if (GAME_STATE.battle.ap < 1) return 'AP 不足，請結束回合。';
+    if (attacker.movedThisTurn && !def.canAttackAfterMove) return '大炮移動後不能攻擊。';
+    if (attacker.attacksThisTurn >= def.maxAttacks) {
+      return def.maxAttacks === 1 ? '此單位本回合已攻擊。' : '此單位本回合攻擊次數已達上限。';
+    }
+    if (HEX_GRID.distance(attacker, target) > def.range) return '目標不在射程內。';
+    return null;
+  },
+  getValidAttacks(attacker) {
+    if (!attacker || attacker.hp <= 0) return [];
+    if (!GAME_STATE.units.includes(attacker)) return [];
+    const targets = [];
+    for (const target of GAME_STATE.units) {
+      if (target.hp <= 0 || target.side === attacker.side) continue;
+      if (this.getAttackReason(attacker, target) === null) targets.push(target);
+    }
+    return targets;
+  },
+  performAttack(attackerId, targetId) {
+    const attacker = UNIT_SYSTEM.getUnitById(attackerId);
+    const target = UNIT_SYSTEM.getUnitById(targetId);
+    const reason = this.getAttackReason(attacker, target);
+    if (reason) return { ok: false, reason };
+
+    const damage = this.calcDamage(attacker, target);
+    target.hp = Math.max(0, target.hp - damage);
+    attacker.attacksThisTurn += 1;
+    GAME_STATE.battle.ap -= 1;
+
+    const killed = target.hp <= 0;
+    const targetRemainingHp = target.hp;
+    if (killed) {
+      UNIT_SYSTEM.removeUnit(target.id);
+      if (GAME_STATE.battle.selectedUnitId === target.id) GAME_STATE.battle.selectedUnitId = null;
+      if (GAME_STATE.battle.infoUnitId === target.id) {
+        GAME_STATE.battle.infoUnitId = GAME_STATE.battle.selectedUnitId;
+      }
+    }
+    const victory = VICTORY_SYSTEM.evaluate();
+    return {
+      ok: true,
+      damage,
+      killed,
+      targetRemainingHp,
+      attackerApLeft: GAME_STATE.battle.ap,
+      victory
+    };
+  }
+};
+
+/* =========================================================================
+   TURN_SYSTEM —— 回合及 AP
+   ========================================================================= */
+const TURN_SYSTEM = {
+  startTurn(side, turnNumber) {
+    if (GAME_STATE.phase !== 'BATTLE') return null;
+    if (typeof turnNumber === 'number') GAME_STATE.battle.turn = turnNumber;
+    GAME_STATE.battle.side = side;
+    GAME_STATE.battle.ap = CONFIG.AP_PER_TURN;
+    GAME_STATE.battle.selectedUnitId = null;
+    GAME_STATE.battle.infoUnitId = null;
+    GAME_STATE.battle.mode = 'both';
+    UNIT_SYSTEM.resetTurnFlags(side);
+
+    // AI 防來回移動記憶：記錄上一個 AI 回合開始時的位置
+    if (side === 'blue') {
+      for (const u of GAME_STATE.units) {
+        if (u.side !== 'blue') continue;
+        u.aiOldPos = u.aiTurnStart ? { col: u.aiTurnStart.col, row: u.aiTurnStart.row } : null;
+        u.aiTurnStart = { col: u.col, row: u.row };
+      }
+    }
+    return { side, turn: GAME_STATE.battle.turn, ap: GAME_STATE.battle.ap };
+  },
+  endTurn() {
+    if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
+    const current = GAME_STATE.battle.side;
+    if (current === 'red') {
+      this.startTurn('blue', GAME_STATE.battle.turn);
+      return { ok: true, side: 'blue', turn: GAME_STATE.battle.turn };
+    }
+    this.startTurn('red', GAME_STATE.battle.turn + 1);
+    return { ok: true, side: 'red', turn: GAME_STATE.battle.turn };
+  }
+};
+
+/* =========================================================================
+   AI_SYSTEM —— Rule-Based AI 決策
+   ========================================================================= */
+const AI_SYSTEM = {
+  // 地形距離場：回傳每個可通行地格到目標格的最短步數（用於接近路線，會繞過河流／山地等）
+  _distanceField(unitType, targetCol, targetRow) {
+    const COLS = MAP_SYSTEM.COLS, ROWS = MAP_SYSTEM.ROWS;
+    const dist = new Int16Array(COLS * ROWS);
+    dist.fill(-1);
+    const startId = MAP_SYSTEM.tileIndex(targetCol, targetRow);
+    dist[startId] = 0;
+    const queue = [[targetCol, targetRow]];
+    let head = 0;
+    while (head < queue.length) {
+      const [c, r] = queue[head++];
+      const curDist = dist[MAP_SYSTEM.tileIndex(c, r)];
+      for (const nb of HEX_GRID.neighbors(c, r)) {
+        const nid = MAP_SYSTEM.tileIndex(nb.col, nb.row);
+        if (dist[nid] !== -1) continue;
+        if (!TERRAIN_SYSTEM.isPassable(unitType, nb.col, nb.row)) continue;
+        dist[nid] = curDist + 1;
+        queue.push([nb.col, nb.row]);
+      }
+    }
+    return dist;
+  },
+  _positionAllowsAttack(unit, col, row, apAfter, targetInfos) {
+    const def = UNIT_TYPES[unit.type];
+    if (!def.canAttackAfterMove || apAfter < 1) return false;
+    if (unit.attacksThisTurn >= def.maxAttacks) return false;
+    return targetInfos.some(info => HEX_GRID.distanceCols(col, row, info.target.col, info.target.row) <= def.range);
+  },
+  _evaluatePosition(unit, col, row, apAfter, targetInfos) {
+    const def = UNIT_TYPES[unit.type];
+    let best = -Infinity;
+    const tileId = MAP_SYSTEM.tileIndex(col, row);
+    for (const info of targetInfos) {
+      const t = info.target;
+      const tdef = UNIT_TYPES[t.type];
+      const hexDist = HEX_GRID.distanceCols(col, row, t.col, t.row);
+      const pathDistRaw = info.field[tileId];
+      const pathDist = pathDistRaw < 0 ? 999 : pathDistRaw;
+      const inRange = hexDist <= def.range;
+      const canHitNow = inRange && def.canAttackAfterMove && apAfter >= 1 && unit.attacksThisTurn < def.maxAttacks;
+
+      let s;
+      if (canHitNow) {
+        const dmg = COMBAT_SYSTEM.calcDamage(unit, t);
+        const killed = dmg >= t.hp;
+        s = 1000 + dmg * 4 + (killed ? 3000 + tdef.cost * 10 : 0) + tdef.cost * 0.5 + (t.maxHp - t.hp) * 0.3 - hexDist * 2;
+      } else if (inRange) {
+        s = 500 - hexDist * 2 + tdef.cost * 0.5 + (t.maxHp - t.hp) * 0.2;
+      } else {
+        const eff = Math.max(0, pathDist - def.range);
+        s = -eff * 30 - pathDist * 5 + tdef.cost * 0.3 + (t.maxHp - t.hp) * 0.15;
+      }
+      if (s > best) best = s;
+    }
+    return best;
+  },
+  chooseAttack(side) {
+    let best = null;
+    let bestScore = -Infinity;
+    const attackers = GAME_STATE.units.filter(u => u.side === side && u.hp > 0);
+    for (const unit of attackers) {
+      const targets = COMBAT_SYSTEM.getValidAttacks(unit);
+      for (const target of targets) {
+        const dmg = COMBAT_SYSTEM.calcDamage(unit, target);
+        const killed = dmg >= target.hp;
+        const tdef = UNIT_TYPES[target.type];
+        // 優先擊殺；其次傷害量、目標價值、削弱程度
+        let score = dmg * 10;
+        if (killed) score += 100000 + tdef.cost * 20;
+        score += tdef.attack + tdef.cost * 0.3;
+        score += (target.maxHp - target.hp) * 0.5;
+        if (killed && dmg > target.hp) score -= (dmg - target.hp) * 0.1; // 輕微避免過度溢出傷害
+        if (score > bestScore) {
+          bestScore = score;
+          best = { type: 'attack', attackerId: unit.id, targetId: target.id };
+        }
+      }
+    }
+    return best;
+  },
+  chooseMove(side) {
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.ap < 1) return null;
+    const enemies = GAME_STATE.units.filter(u => u.side !== side && u.hp > 0);
+    if (!enemies.length) return null;
+    const ap = GAME_STATE.battle.ap;
+    let best = null;
+    let bestScore = -Infinity;
+    const units = GAME_STATE.units.filter(u => u.side === side && u.hp > 0);
+    const fieldCache = new Map();
+
+    for (const unit of units) {
+      const def = UNIT_TYPES[unit.type];
+      const targets = enemies.filter(e => def.targets.includes(e.layer));
+      if (!targets.length) continue; // 沒有可攻擊的敵方層級，不浪費行動
+      const moves = MOVEMENT_SYSTEM.getValidMoves(unit);
+      if (!moves.length) continue;
+
+      const targetInfos = targets.map(t => {
+        const key = unit.type + ':' + t.col + ',' + t.row;
+        let field = fieldCache.get(key);
+        if (!field) {
+          field = this._distanceField(unit.type, t.col, t.row);
+          fieldCache.set(key, field);
+        }
+        return { target: t, field };
+      });
+
+      const apAfter = ap - 1;
+      const stayScore = this._evaluatePosition(unit, unit.col, unit.row, ap, targetInfos);
+
+      for (const dest of moves) {
+        let score = this._evaluatePosition(unit, dest.col, dest.row, apAfter, targetInfos);
+        if (unit.aiOldPos && unit.aiOldPos.col === dest.col && unit.aiOldPos.row === dest.row) {
+          if (!this._positionAllowsAttack(unit, dest.col, dest.row, apAfter, targetInfos)) {
+            score -= 500; // 避免無意義來回移動
+          }
+        }
+        if (!(score > stayScore + 5)) continue; // 移動必須比原地停留更有價值
+        if (score > bestScore) {
+          bestScore = score;
+          best = { type: 'move', unitId: unit.id, col: dest.col, row: dest.row };
+        }
+      }
+    }
+    return best;
+  },
+  chooseAction(side) {
+    if (GAME_STATE.phase !== 'BATTLE') return null;
+    if (GAME_STATE.battle.side !== side) return null;
+    if (GAME_STATE.battle.ap <= 0) return null;
+    const attack = this.chooseAttack(side);
+    if (attack) return attack;
+    const move = this.chooseMove(side);
+    if (move) return move;
+    return null;
+  }
+};
+
+/* =========================================================================
+   RENDER_SYSTEM —— Canvas 畫面繪製（只負責畫面，不修改遊戲規則）
+   ========================================================================= */
+const RENDER_SYSTEM = {
+  canvas: null,
+  ctx: null,
+  _rafStarted: false,
+
+  MARKER: {
+    groundRadius: 0.52 * CONFIG.HEX_SIZE,
+    airRadius: 0.42 * CONFIG.HEX_SIZE,
+    bothGroundDx: -0.26 * CONFIG.HEX_SIZE,
+    bothGroundDy: 0.24 * CONFIG.HEX_SIZE,
+    bothAirDx: 0.28 * CONFIG.HEX_SIZE,
+    bothAirDy: -0.30 * CONFIG.HEX_SIZE
+  },
+
+  init(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    if (!this._rafStarted) {
+      this._rafStarted = true;
+      requestAnimationFrame((now) => this.loop(now));
+    }
+  },
+
+  getTileUnits(col, row) {
+    return {
+      ground: UNIT_SYSTEM.getUnitAtLayer(col, row, 'ground'),
+      air: UNIT_SYSTEM.getUnitAtLayer(col, row, 'air')
+    };
+  },
+
+  // 取得單位標記的世界座標（同格有地面＋空中時會錯開）
+  getUnitMarkerWorldPos(unit) {
+    const center = HEX_GRID.tileToWorld(unit.col, unit.row);
+    const tu = this.getTileUnits(unit.col, unit.row);
+    const both = !!(tu.ground && tu.air);
+    let ox = 0, oy = 0;
+    if (both) {
+      if (unit.layer === 'air') { ox = this.MARKER.bothAirDx; oy = this.MARKER.bothAirDy; }
+      else { ox = this.MARKER.bothGroundDx; oy = this.MARKER.bothGroundDy; }
+    }
+    return { x: center.x + ox, y: center.y + oy };
+  },
+
+  // 從點擊的世界座標挑選該格內最接近的單位（處理同格地面＋空中）
+  pickUnitAtTileWorld(col, row, wx, wy) {
+    const units = UNIT_SYSTEM.getUnitsAt(col, row);
+    if (!units.length) return null;
+    if (units.length === 1) return units[0];
+    let best = units[0], bestD = Infinity;
+    for (const u of units) {
+      const p = this.getUnitMarkerWorldPos(u);
+      const d = (p.x - wx) * (p.x - wx) + (p.y - wy) * (p.y - wy);
+      if (d < bestD) { bestD = d; best = u; }
+    }
+    return best;
+  },
+
+  getMapWorldBounds() {
+    const S = CONFIG.HEX_SIZE;
+    const W = S * Math.sqrt(3);
+    return {
+      minX: -0.5 * W,
+      maxX: MAP_SYSTEM.COLS * W,
+      minY: -S,
+      maxY: (MAP_SYSTEM.ROWS - 1) * 1.5 * S + S
+    };
+  },
+
+  resize() {
+    if (!this.canvas) return false;
+    const container = this.canvas.parentElement;
+    if (!container) return false;
+    const rect = container.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return false;
+    const cam = GAME_STATE.camera;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const pw = Math.max(1, Math.round(rect.width * dpr));
+    const ph = Math.max(1, Math.round(rect.height * dpr));
+    if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      this.canvas.width = pw;
+      this.canvas.height = ph;
+    }
+    cam.vw = rect.width;
+    cam.vh = rect.height;
+    cam.dpr = dpr;
+
+    const b = this.getMapWorldBounds();
+    const pad = Math.min(16, Math.min(rect.width, rect.height) * 0.035);
+    const fit = Math.max(0.08, Math.min((rect.width - pad * 2) / (b.maxX - b.minX), (rect.height - pad * 2) / (b.maxY - b.minY)));
+    cam.fitZoom = fit;
+
+    if (cam.autoFit || !cam.initialized) {
+      this.fitCamera();
+      cam.initialized = true;
+    } else {
+      const minZoom = fit * 0.75;
+      if (cam.zoom < minZoom) cam.zoom = minZoom;
+      this.clampPan();
+    }
+    return true;
+  },
+
+  fitCamera() {
+    const cam = GAME_STATE.camera;
+    if (!cam.vw || !cam.vh) return;
+    const b = this.getMapWorldBounds();
+    const pad = Math.min(16, Math.min(cam.vw, cam.vh) * 0.035);
+    const fit = Math.max(0.08, Math.min((cam.vw - pad * 2) / (b.maxX - b.minX), (cam.vh - pad * 2) / (b.maxY - b.minY)));
+    cam.fitZoom = fit;
+    cam.zoom = fit;
+    const cx = (b.minX + b.maxX) / 2;
+    const cy = (b.minY + b.maxY) / 2;
+    cam.panX = cam.vw / 2 - cx * cam.zoom;
+    cam.panY = cam.vh / 2 - cy * cam.zoom;
+    cam.autoFit = true;
+  },
+
+  clampPan() {
+    const cam = GAME_STATE.camera;
+    if (!cam.vw || !cam.vh) return;
+    const b = this.getMapWorldBounds();
+    const z = cam.zoom;
+    const margin = Math.min(64, cam.vw * 0.14, cam.vh * 0.14);
+    const minPanX = margin - b.maxX * z;
+    const maxPanX = cam.vw - margin - b.minX * z;
+    if (minPanX > maxPanX) cam.panX = (minPanX + maxPanX) / 2;
+    else cam.panX = Math.max(minPanX, Math.min(maxPanX, cam.panX));
+    const minPanY = margin - b.maxY * z;
+    const maxPanY = cam.vh - margin - b.minY * z;
+    if (minPanY > maxPanY) cam.panY = (minPanY + maxPanY) / 2;
+    else cam.panY = Math.max(minPanY, Math.min(maxPanY, cam.panY));
+  },
+
+  zoomAt(screenX, screenY, requestedZoom) {
+    const cam = GAME_STATE.camera;
+    if (!cam.vw || !cam.vh) return;
+    const minZoom = cam.fitZoom * 0.75;
+    const maxZoom = Math.max(2.4, cam.fitZoom * 4);
+    const newZoom = Math.max(minZoom, Math.min(maxZoom, requestedZoom));
+    const wx = (screenX - cam.panX) / cam.zoom;
+    const wy = (screenY - cam.panY) / cam.zoom;
+    cam.zoom = newZoom;
+    cam.panX = screenX - wx * newZoom;
+    cam.panY = screenY - wy * newZoom;
+    cam.autoFit = false;
+    this.clampPan();
+  },
+
+  screenToWorld(sx, sy) {
+    const cam = GAME_STATE.camera;
+    return { x: (sx - cam.panX) / cam.zoom, y: (sy - cam.panY) / cam.zoom };
+  },
+  worldToScreen(wx, wy) {
+    const cam = GAME_STATE.camera;
+    return { x: wx * cam.zoom + cam.panX, y: wy * cam.zoom + cam.panY };
+  },
+
+  loop(now) {
+    requestAnimationFrame((t) => this.loop(t));
+    this.render(now);
+  },
+
+  _hexPath(cx, cy, r) {
+    const ctx = this.ctx;
+    ctx.beginPath();
+    const pts = HEX_GRID.hexCorners(cx, cy, r);
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+  },
+
+  _hash(col, row) {
+    return (col * 37 + row * 91 + col * row * 13) % 7;
+  },
+
+  _drawTerrainDetail(terrainId, cx, cy, col, row) {
+    const ctx = this.ctx;
+    const S = CONFIG.HEX_SIZE;
+    const terrain = TERRAINS[terrainId];
+    const h = this._hash(col, row);
+
+    if (terrainId === 'plain') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(86, 112, 58, 0.34)';
+      ctx.lineWidth = 1.4;
+      const bx = cx - S * 0.34 + h * 1.4;
+      const by = cy + S * 0.22;
+      for (let i = 0; i < 3; i++) {
+        const x = bx + i * S * 0.28;
+        const y = by - (i % 2) * S * 0.16;
+        ctx.beginPath();
+        ctx.moveTo(x - 3, y + 4);
+        ctx.lineTo(x, y - 4);
+        ctx.lineTo(x + 3, y + 4);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (terrainId === 'road') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(115, 88, 48, 0.5)';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(cx - S * 0.62, cy);
+      ctx.lineTo(cx + S * 0.62, cy);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,247,225,0.28)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx - S * 0.52, cy - S * 0.22);
+      ctx.lineTo(cx + S * 0.52, cy - S * 0.22);
+      ctx.moveTo(cx - S * 0.52, cy + S * 0.22);
+      ctx.lineTo(cx + S * 0.52, cy + S * 0.22);
+      ctx.stroke();
+      ctx.restore();
+    } else if (terrainId === 'forest') {
+      ctx.save();
+      const positions = [
+        [-0.26, 0.12, 0.92],
+        [0.22, 0.16, 0.78],
+        [0.0, -0.16, 0.95]
+      ];
+      for (let i = 0; i < positions.length; i++) {
+        const p = positions[(i + h) % positions.length];
+        const tx = cx + p[0] * S;
+        const ty = cy + p[1] * S;
+        const tw = S * 0.24 * p[2];
+        const th = S * 0.44 * p[2];
+        ctx.fillStyle = i === 2 ? '#2f6b4b' : '#6aa87a';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty - th);
+        ctx.lineTo(tx + tw, ty);
+        ctx.lineTo(tx - tw, ty);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = 'rgba(30, 50, 34, 0.8)';
+        ctx.fillRect(tx - 1.4, ty, 2.8, S * 0.12);
+      }
+      ctx.restore();
+    } else if (terrainId === 'mountain') {
+      ctx.save();
+      // 後峰
+      ctx.fillStyle = '#7a7169';
+      ctx.beginPath();
+      ctx.moveTo(cx - S * 0.44, cy + S * 0.28);
+      ctx.lineTo(cx - S * 0.02, cy - S * 0.34);
+      ctx.lineTo(cx + S * 0.42, cy + S * 0.28);
+      ctx.closePath();
+      ctx.fill();
+      // 前峰
+      ctx.fillStyle = '#b3aaa0';
+      ctx.beginPath();
+      ctx.moveTo(cx - S * 0.5, cy + S * 0.32);
+      ctx.lineTo(cx + S * 0.05, cy - S * 0.24);
+      ctx.lineTo(cx + S * 0.56, cy + S * 0.32);
+      ctx.closePath();
+      ctx.fill();
+      // 雪頂
+      ctx.fillStyle = 'rgba(242, 246, 250, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(cx + S * 0.05, cy - S * 0.24);
+      ctx.lineTo(cx + S * 0.2, cy - S * 0.02);
+      ctx.lineTo(cx + S * 0.07, cy - S * 0.06);
+      ctx.lineTo(cx - S * 0.04, cy + S * 0.02);
+      ctx.lineTo(cx - S * 0.12, cy - S * 0.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (terrainId === 'city') {
+      ctx.save();
+      const buildings = [
+        [-0.36, 0.06, 0.2, 0.38],
+        [-0.08, -0.12, 0.24, 0.56],
+        [0.24, 0.12, 0.19, 0.32]
+      ];
+      for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        const bx = cx + b[0] * S;
+        const bh = b[3] * S;
+        const bw = b[2] * S;
+        const by = cy - bh * 0.35 + (i === 1 ? 0 : S * 0.08);
+        ctx.fillStyle = i === 1 ? '#5d5875' : '#77708f';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = 'rgba(255, 231, 156, 0.65)';
+        for (let wy = by + 4; wy < by + bh - 3; wy += 7) {
+          for (let wx = bx + 3.5; wx < bx + bw - 3; wx += 6) {
+            ctx.fillRect(wx, wy, 2.4, 3);
+          }
+        }
+      }
+      ctx.restore();
+    } else if (terrainId === 'river') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(235, 248, 255, 0.58)';
+      ctx.lineWidth = 1.7;
+      ctx.lineCap = 'round';
+      for (let i = -1; i <= 1; i++) {
+        const yy = cy + i * S * 0.27 + (h - 3) * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(cx - S * 0.5, yy);
+        ctx.bezierCurveTo(cx - S * 0.25, yy - S * 0.18, cx - S * 0.05, yy + S * 0.18, cx + S * 0.18, yy);
+        ctx.bezierCurveTo(cx + S * 0.32, yy - S * 0.12, cx + S * 0.4, yy + S * 0.1, cx + S * 0.52, yy);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (terrainId === 'bridge') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(94, 60, 27, 0.72)';
+      ctx.lineWidth = 2;
+      // 橋面木板
+      for (let i = -2; i <= 2; i++) {
+        const x = cx + i * S * 0.2;
+        ctx.beginPath();
+        ctx.moveTo(x, cy - S * 0.42);
+        ctx.lineTo(x, cy + S * 0.42);
+        ctx.stroke();
+      }
+      // 兩側欄杆
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - S * 0.56, cy - S * 0.42);
+      ctx.lineTo(cx + S * 0.56, cy - S * 0.42);
+      ctx.moveTo(cx - S * 0.56, cy + S * 0.42);
+      ctx.lineTo(cx + S * 0.56, cy + S * 0.42);
+      ctx.stroke();
+      ctx.restore();
+    } else if (terrainId === 'swamp') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(47, 91, 96, 0.48)';
+      const puddles = [
+        [-0.22, 0.1, 0.28, 0.12],
+        [0.24, -0.16, 0.22, 0.1],
+        [0.08, 0.28, 0.2, 0.09]
+      ];
+      for (let i = 0; i < puddles.length; i++) {
+        const p = puddles[(i + h) % puddles.length];
+        ctx.beginPath();
+        ctx.ellipse(cx + p[0] * S, cy + p[1] * S, p[2] * S, p[3] * S, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(40, 72, 54, 0.62)';
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < 3; i++) {
+        const x = cx - S * 0.3 + i * S * 0.26 + (h % 3) * 1.4;
+        const y = cy - S * 0.28 + (i % 2) * S * 0.1;
+        ctx.beginPath();
+        ctx.moveTo(x, y + S * 0.22);
+        ctx.lineTo(x, y);
+        ctx.moveTo(x - 3, y + S * 0.12);
+        ctx.lineTo(x, y + 2);
+        ctx.lineTo(x + 3, y + S * 0.12);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (terrain && terrain.detail) {
+      // fallback
+      ctx.save();
+      ctx.fillStyle = terrain.detail;
+      ctx.globalAlpha = 0.3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, S * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  },
+
+  _drawTileOverlay(col, row, fill, stroke, lineWidth, inset) {
+    const ctx = this.ctx;
+    const c = HEX_GRID.tileToWorld(col, row);
+    this._hexPath(c.x, c.y, CONFIG.HEX_SIZE - (inset == null ? 1.5 : inset));
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.lineWidth = lineWidth || 2; ctx.strokeStyle = stroke; ctx.stroke(); }
+  },
+
+  _drawUnitToken(unit, now, selectedId, attackSet) {
+    const ctx = this.ctx;
+    const S = CONFIG.HEX_SIZE;
+    const def = UNIT_TYPES[unit.type];
+    const side = unit.side;
+    const pos = this.getUnitMarkerWorldPos(unit);
+    let px = pos.x, py = pos.y;
+
+    // 移動插值動畫（純視覺）
+    if (unit.anim) {
+      const dur = unit.anim.duration || 240;
+      const t = (now - unit.anim.start) / dur;
+      if (t >= 1) {
+        unit.anim = null;
+      } else if (t >= 0) {
+        const e = 1 - Math.pow(1 - Math.max(0, t), 2);
+        px = unit.anim.fromX + (pos.x - unit.anim.fromX) * e;
+        py = unit.anim.fromY + (pos.y - unit.anim.fromY) * e;
+      }
+    }
+
+    const isAir = unit.layer === 'air';
+    const r = isAir ? this.MARKER.airRadius : this.MARKER.groundRadius;
+    const fill = side === 'red' ? CONFIG.COLORS.red : CONFIG.COLORS.blue;
+    const dark = side === 'red' ? CONFIG.COLORS.redDark : CONFIG.COLORS.blueDark;
+    const pulse = 0.5 + 0.5 * Math.sin(now / 260);
+
+    ctx.save();
+
+    // 陰影
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    if (isAir) {
+      ctx.beginPath();
+      ctx.moveTo(px + 1.5, py - r + 2.5);
+      ctx.lineTo(px + r + 1.5, py + 2.5);
+      ctx.lineTo(px + 1.5, py + r + 2.5);
+      ctx.lineTo(px - r + 1.5, py + 2.5);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(px + 1.5, py + 2.2, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 主體（地面＝圓形；空中＝菱形）
+    if (isAir) {
+      ctx.beginPath();
+      ctx.moveTo(px, py - r);
+      ctx.lineTo(px + r, py);
+      ctx.lineTo(px, py + r);
+      ctx.lineTo(px - r, py);
+      ctx.closePath();
+    } else {
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = isAir ? 2.2 : 2.4;
+    ctx.strokeStyle = dark;
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.stroke();
+
+    // 兵種字樣
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 ' + Math.round((isAir ? 0.40 : 0.50) * S) + 'px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(def.short, px, py + 0.6);
+
+    // 可攻擊目標紅色標記
+    if (attackSet && attackSet.has(unit.id)) {
+      ctx.save();
+      ctx.strokeStyle = CONFIG.COLORS.attackStroke;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(px, py, r + 5 + pulse * 2.2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 已選擇黃色邊框
+    if (selectedId && unit.id === selectedId) {
+      ctx.save();
+      ctx.strokeStyle = CONFIG.COLORS.select;
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.arc(px, py, r + 4.6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // HP 條
+    const frac = Math.max(0, Math.min(1, unit.hp / unit.maxHp));
+    const bw = Math.max(24, r * 1.74);
+    const bh = 4.4;
+    const bx = px - bw / 2;
+    const by = py + r + 4.4;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.68)';
+    ctx.fillRect(bx - 1.2, by - 1.2, bw + 2.4, bh + 2.4);
+    ctx.fillStyle = frac > 0.5 ? '#4ade80' : (frac > 0.25 ? '#fbbf24' : '#f87171');
+    ctx.fillRect(bx, by, bw * frac, bh);
+
+    ctx.restore();
+  },
+
+  _drawEffects(now) {
+    const ctx = this.ctx;
+    const cam = GAME_STATE.camera;
+
+    for (const e of GAME_STATE.effects) {
+      const age = now - e.start;
+      if (age < 0) continue;
+      const t = age / e.duration;
+      if (t >= 1) continue;
+
+      if (e.type === 'attack') {
+        const a = this.worldToScreen(e.fromX, e.fromY);
+        const b = this.worldToScreen(e.toX, e.toY);
+        ctx.save();
+        ctx.globalAlpha = 0.85 * (1 - t * 0.65);
+        ctx.strokeStyle = e.color || '#ffd54f';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([8, 5]);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const p = 1 - Math.pow(1 - t, 2);
+        const px = a.x + (b.x - a.x) * p;
+        const py = a.y + (b.y - a.y) * p;
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#fff6c9';
+        ctx.beginPath();
+        ctx.arc(px, py, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (e.type === 'damage') {
+        const s = this.worldToScreen(e.x, e.y);
+        const alpha = t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
+        const y = s.y - 26 - 30 * t;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = '800 17px "Segoe UI", "Microsoft JhengHei", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.strokeText('-' + e.amount, s.x, y);
+        ctx.fillStyle = e.killed ? '#ffd54f' : '#ffffff';
+        ctx.fillText('-' + e.amount, s.x, y);
+        ctx.restore();
+      } else if (e.type === 'death') {
+        const s = this.worldToScreen(e.x, e.y);
+        const scale = Math.max(0.75, Math.min(1.25, cam.zoom + 0.25));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - t);
+        ctx.strokeStyle = e.color || '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, (8 + 34 * t) * scale, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = e.color || '#ffffff';
+        for (let i = 0; i < 7; i++) {
+          const ang = i * Math.PI * 2 / 7 + 0.4;
+          const dist = (7 + 30 * t) * scale;
+          const px = s.x + Math.cos(ang) * dist;
+          const py = s.y + Math.sin(ang) * dist;
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.2, 3 * (1 - t)) * scale * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+  },
+
+  render(now) {
+    const phase = GAME_STATE.phase;
+    if (!this.ctx || !this.canvas) return;
+    const cam = GAME_STATE.camera;
+    if (!cam.vw || !cam.vh) return;
+    if (!(phase === 'UNIT_DEPLOYMENT' || phase === 'BATTLE' || phase === 'GAME_OVER')) return;
+
+    const ctx = this.ctx;
+    ctx.setTransform(cam.dpr, 0, 0, cam.dpr, 0, 0);
+    ctx.clearRect(0, 0, cam.vw, cam.vh);
+    ctx.fillStyle = '#0b141c';
+    ctx.fillRect(0, 0, cam.vw, cam.vh);
+
+    // remove expired effects
+    if (GAME_STATE.effects.length) {
+      GAME_STATE.effects = GAME_STATE.effects.filter(e => now - e.start < e.duration);
+    }
+
+    const S = CONFIG.HEX_SIZE;
+
+    // ---- 世界變換 ----
+    ctx.save();
+    ctx.translate(cam.panX, cam.panY);
+    ctx.scale(cam.zoom, cam.zoom);
+
+    // 1) 地形
+    for (const tile of MAP_SYSTEM.allTiles()) {
+      const c = HEX_GRID.tileToWorld(tile.col, tile.row);
+      const terrain = TERRAINS[tile.terrain];
+      this._hexPath(c.x, c.y, S - 0.7);
+      ctx.fillStyle = terrain.color;
+      ctx.fill();
+      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = 'rgba(8, 14, 20, 0.42)';
+      ctx.stroke();
+      this._drawTerrainDetail(tile.terrain, c.x, c.y, tile.col, tile.row);
+    }
+
+    // 2) 高亮／提示
+    const pulse = 0.5 + 0.5 * Math.sin(now / 300);
+    let selectedUnit = null;
+    let moveSet = null;
+    let attackSet = null;
+    let highlightMovesOn = false, highlightAttacksOn = false;
+
+    if (phase === 'UNIT_DEPLOYMENT') {
+      const pending = GAME_STATE.deploySelectedPid != null ? DEPLOYMENT_SYSTEM.getPendingItem(GAME_STATE.deploySelectedPid) : null;
+      // 紅軍部署區淡色提示
+      for (let row = 0; row < MAP_SYSTEM.ROWS; row++) {
+        for (let col = 0; col < CONFIG.DEPLOY_COLS; col++) {
+          this._drawTileOverlay(col, row, 'rgba(255, 214, 102, 0.10)', 'rgba(255, 214, 102, 0.2)', 1, 2.4);
+        }
+      }
+      if (pending) {
+        const legal = DEPLOYMENT_SYSTEM.getLegalDeployTiles('red', pending.type);
+        for (const t of legal) {
+          this._drawTileOverlay(t.col, t.row, `rgba(46, 204, 113, ${0.26 + 0.10 * pulse})`, 'rgba(87, 235, 154, 0.95)', 2.2, 2);
+        }
+      }
+    } else if (phase === 'BATTLE') {
+      const battle = GAME_STATE.battle;
+      if (battle.selectedUnitId) {
+        selectedUnit = UNIT_SYSTEM.getUnitById(battle.selectedUnitId);
+        if (selectedUnit && (selectedUnit.side !== 'red' || selectedUnit.hp <= 0)) selectedUnit = null;
+      }
+      if (selectedUnit && battle.side === 'red' && !GAME_STATE.ai.running) {
+        const mode = battle.mode || 'both';
+        moveSet = new Set();
+        attackSet = new Set();
+        const moves = MOVEMENT_SYSTEM.getValidMoves(selectedUnit);
+        const attacks = COMBAT_SYSTEM.getValidAttacks(selectedUnit);
+        for (const m of moves) moveSet.add(MAP_SYSTEM.tileIndex(m.col, m.row));
+        for (const a of attacks) attackSet.add(a.id);
+        highlightMovesOn = (mode === 'both' || mode === 'move') && moves.length > 0;
+        highlightAttacksOn = (mode === 'both' || mode === 'attack') && attacks.length > 0;
+
+        if (highlightMovesOn) {
+          for (const m of moves) {
+            this._drawTileOverlay(m.col, m.row, `rgba(46, 204, 113, ${0.22 + 0.10 * pulse})`, CONFIG.COLORS.moveStroke, 2, 2);
+          }
+        }
+        if (highlightAttacksOn) {
+          for (const a of attacks) {
+            this._drawTileOverlay(a.col, a.row, `rgba(231, 76, 60, ${0.20 + 0.10 * pulse})`, CONFIG.COLORS.attackStroke, 2.4, 2);
+          }
+        }
+      } else if (selectedUnit && battle.side === 'red') {
+        // 仍顯示選中單位
+        attackSet = new Set();
+      }
+    }
+
+    // 滑鼠懸停格線
+    if (cam.hover && MAP_SYSTEM.inBounds(cam.hover.col, cam.hover.row)) {
+      this._drawTileOverlay(cam.hover.col, cam.hover.row, null, 'rgba(255, 255, 255, 0.45)', 1.6, 2.5);
+    }
+
+    // 選中單位所在格黃色外框
+    if (selectedUnit) {
+      const sc = HEX_GRID.tileToWorld(selectedUnit.col, selectedUnit.row);
+      this._hexPath(sc.x, sc.y, S - 1.6);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(255, 213, 79, 0.95)';
+      ctx.stroke();
+    }
+
+    // 3) 單位（先地面，後空中，讓空中疊在上層）
+    for (const u of GAME_STATE.units) if (u.layer === 'ground' && u.hp > 0) this._drawUnitToken(u, now, selectedUnit ? selectedUnit.id : null, attackSet);
+    for (const u of GAME_STATE.units) if (u.layer === 'air' && u.hp > 0) this._drawUnitToken(u, now, selectedUnit ? selectedUnit.id : null, attackSet);
+
+    ctx.restore();
+
+    // 4) 特效（螢幕座標，字體大小固定）
+    this._drawEffects(now);
+  }
+};
+
+/* =========================================================================
+   INPUT_SYSTEM —— 滑鼠及觸控（點擊、拖動、雙指縮放、滾輪縮放）
+   ========================================================================= */
+const INPUT_SYSTEM = {
+  canvas: null,
+  pointers: new Map(),
+  drag: null,
+  pinch: null,
+  multiGesture: false,
+
+  init(canvas) {
+    this.canvas = canvas;
+    canvas.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    canvas.addEventListener('pointermove', (e) => this.onPointerMove(e));
+    canvas.addEventListener('pointerup', (e) => this.onPointerUp(e, false));
+    canvas.addEventListener('pointercancel', (e) => this.onPointerUp(e, true));
+    canvas.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse' && !this.pointers.has(e.pointerId)) {
+        GAME_STATE.camera.hover = null;
+      }
+    });
+    canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  },
+
+  _local(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  },
+
+  onPointerDown(e) {
+    if (GAME_STATE.phase === 'GAME_OVER') return;
+    if (!(GAME_STATE.phase === 'UNIT_DEPLOYMENT' || GAME_STATE.phase === 'BATTLE')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    try { this.canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    const p = this._local(e);
+    this.pointers.set(e.pointerId, p);
+    const cam = GAME_STATE.camera;
+
+    if (this.pointers.size === 1) {
+      this.drag = {
+        id: e.pointerId, x: p.x, y: p.y,
+        startPanX: cam.panX, startPanY: cam.panY,
+        moved: false, startTime: performance.now(), pointerType: e.pointerType
+      };
+      this.multiGesture = false;
+      cam.hover = null;
+    } else if (this.pointers.size === 2) {
+      const pts = Array.from(this.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      this.pinch = {
+        dist: Math.max(1, dist),
+        zoom: cam.zoom,
+        worldMidX: (midX - cam.panX) / cam.zoom,
+        worldMidY: (midY - cam.panY) / cam.zoom
+      };
+      this.drag = null;
+      this.multiGesture = true;
+      cam.autoFit = false;
+    }
+  },
+
+  onPointerMove(e) {
+    if (!this.pointers.has(e.pointerId)) {
+      // hover（桌面）
+      if (e.pointerType === 'mouse' && this.canvas && GAME_STATE.phase !== 'MAIN_MENU' && GAME_STATE.phase !== 'ARMY_PURCHASE') {
+        const p = this._local(e);
+        const w = RENDER_SYSTEM.screenToWorld(p.x, p.y);
+        GAME_STATE.camera.hover = HEX_GRID.worldToTile(w.x, w.y);
+      }
+      return;
+    }
+    const p = this._local(e);
+    this.pointers.set(e.pointerId, p);
+    const cam = GAME_STATE.camera;
+
+    if (this.pointers.size >= 2 && this.pinch) {
+      const pts = Array.from(this.pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      const minZoom = cam.fitZoom * 0.75;
+      const maxZoom = Math.max(2.4, cam.fitZoom * 4);
+      const newZoom = Math.max(minZoom, Math.min(maxZoom, this.pinch.zoom * (dist / this.pinch.dist)));
+      cam.zoom = newZoom;
+      cam.panX = midX - this.pinch.worldMidX * newZoom;
+      cam.panY = midY - this.pinch.worldMidY * newZoom;
+      cam.autoFit = false;
+      RENDER_SYSTEM.clampPan();
+      return;
+    }
+
+    if (this.drag && this.drag.id === e.pointerId && this.pointers.size === 1) {
+      const dx = p.x - this.drag.x;
+      const dy = p.y - this.drag.y;
+      const threshold = this.drag.pointerType === 'touch' ? 10 : 5;
+      if (!this.drag.moved && Math.hypot(dx, dy) > threshold) {
+        this.drag.moved = true;
+        this.canvas.classList.add('dragging');
+      }
+      if (this.drag.moved) {
+        cam.panX = this.drag.startPanX + dx;
+        cam.panY = this.drag.startPanY + dy;
+        cam.autoFit = false;
+        RENDER_SYSTEM.clampPan();
+      }
+    }
+  },
+
+  onPointerUp(e, cancelled) {
+    if (!this.pointers.has(e.pointerId)) return;
+    const p = this._local(e);
+    const wasSingle = this.pointers.size === 1;
+    this.pointers.delete(e.pointerId);
+
+    if (this.multiGesture) {
+      if (this.pointers.size < 2) this.pinch = null;
+      if (this.pointers.size === 0) {
+        this.multiGesture = false;
+        this.pinch = null;
+        this.drag = null;
+        this.canvas.classList.remove('dragging');
+      }
+      return;
+    }
+
+    const drag = this.drag;
+    this.drag = null;
+    this.canvas.classList.remove('dragging');
+    if (cancelled || !drag || drag.id !== e.pointerId || !wasSingle) return;
+    const elapsed = performance.now() - drag.startTime;
+    if (!drag.moved && elapsed < 700) {
+      GAME_CONTROLLER.handleTap(p.x, p.y);
+    }
+  },
+
+  onWheel(e) {
+    if (this.canvas && !this.canvas.closest('.hidden')) {
+      if (!(GAME_STATE.phase === 'UNIT_DEPLOYMENT' || GAME_STATE.phase === 'BATTLE')) return;
+      e.preventDefault();
+      const p = this._local(e);
+      const cam = GAME_STATE.camera;
+      const factor = Math.exp(-e.deltaY * 0.0014);
+      RENDER_SYSTEM.zoomAt(p.x, p.y, cam.zoom * factor);
+    }
+  }
+};
+
+/* =========================================================================
+   UI_SYSTEM —— 選單、購買、部署、戰鬥面板及彈窗
+   ========================================================================= */
+const UI_SYSTEM = {
+  el: {},
+  initialized: false,
+
+  $(id) { return document.getElementById(id); },
+
+  init() {
+    if (this.initialized) return;
+    this.initialized = true;
+    const ids = [
+      'screen-menu', 'screen-purchase', 'screen-board',
+      'btn-menu-start', 'btn-menu-help', 'modal-help', 'btn-help-close', 'help-content',
+      'purchase-grid', 'purchase-msg', 'purchase-credits', 'purchase-total', 'btn-purchase-back', 'btn-purchase-next',
+      'game-canvas', 'canvas-container', 'btn-zoom-in', 'btn-zoom-out', 'btn-fit-map',
+      'side-panel', 'panel-deploy', 'panel-battle',
+      'deploy-pending-count', 'deploy-placed-count', 'deploy-pending-list', 'deploy-placed-list',
+      'btn-clear-deploy', 'btn-start-battle', 'deploy-msg',
+      'hud-turn', 'hud-side', 'hud-ap', 'hud-ap-text', 'hud-counts', 'unit-info',
+      'btn-move', 'btn-attack', 'btn-end-turn', 'battle-msg',
+      'legend-grid', 'modal-gameover', 'gameover-content', 'btn-gameover-restart', 'btn-gameover-menu'
+    ];
+    for (const id of ids) this.el[id] = this.$(id);
+
+    this.buildPurchaseCards();
+    this.buildHelpContent();
+    this.buildLegend();
+    this.bindEvents();
+
+    RENDER_SYSTEM.init(this.el['game-canvas']);
+    INPUT_SYSTEM.init(this.el['game-canvas']);
+
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => { RENDER_SYSTEM.resize(); });
+      ro.observe(this.el['canvas-container']);
+    }
+    window.addEventListener('resize', () => RENDER_SYSTEM.resize());
+    window.addEventListener('orientationchange', () => setTimeout(() => RENDER_SYSTEM.resize(), 120));
+
+    this.showScreen('menu');
+    this.update();
+  },
+
+  buildPurchaseCards() {
+    this.el['purchase-grid'].innerHTML = UNIT_ORDER.map(type => {
+      const def = UNIT_TYPES[type];
+      return `<article class="unit-card" data-type="${type}">
+        <div class="unit-card-head">
+          <span class="token-icon" aria-hidden="true">${def.short}</span>
+          <div class="name-wrap"><h3>${def.name}</h3><div class="unit-en">${def.en}</div></div>
+          <div class="price">${def.cost}<small> Cr</small></div>
+        </div>
+        <div class="stats-mini">
+          <div><span>HP</span><b>${def.hp}</b></div>
+          <div><span>攻擊</span><b>${def.attack}</b></div>
+          <div><span>移動</span><b>${def.move}</b></div>
+          <div><span>射程</span><b>${def.range}</b></div>
+        </div>
+        <p class="card-desc">${def.desc}</p>
+        <div class="qty-row">
+          <button type="button" class="qty-btn" data-remove="${type}" aria-label="移除${def.name}">−</button>
+          <div class="qty-display">已購買 <b data-count="${type}">0</b></div>
+          <button type="button" class="qty-btn plus" data-buy="${type}" aria-label="購買${def.name}">＋</button>
+        </div>
+      </article>`;
+    }).join('');
+  },
+
+  buildLegend() {
+    this.el['legend-grid'].innerHTML = TERRAIN_ORDER.map(key => {
+      const t = TERRAINS[key];
+      return `<div class="legend-item"><span class="swatch" style="background:${t.color}"></span><span>${t.name}</span></div>`;
+    }).join('');
+  },
+
+  buildHelpContent() {
+    const terrainCols = ['infantry', 'tank', 'artillery', 'antiAir', 'aircraft'];
+    const terrainRows = TERRAIN_ORDER.map(key => {
+      const t = TERRAINS[key];
+      const cols = terrainCols.map(u => t.passable[u]
+        ? '<td class="yes">✅</td>'
+        : '<td class="no">❌</td>').join('');
+      return `<tr><td class="left"><span class="swatch" style="display:inline-block;vertical-align:-2px;margin-right:5px;background:${t.color}"></span>${t.name}</td>${cols}<td class="left">${t.defenseText}</td></tr>`;
+    }).join('');
+
+    const unitRows = UNIT_ORDER.map(type => {
+      const d = UNIT_TYPES[type];
+      return `<tr>
+        <td class="left"><b>${d.name}</b></td>
+        <td>${d.cost}</td><td>${d.hp}</td><td>${d.attack}</td><td>${d.move}</td><td>${d.range}</td>
+        <td>${d.layer === 'air' ? '空中' : '地面'}</td>
+        <td>${d.targets.includes('ground') ? '地面單位' : '空中單位'}</td>
+      </tr>`;
+    }).join('');
+
+    this.el['help-content'].innerHTML = `
+      <h3>遊戲目標與流程</h3>
+      <p>主選單 → 購買部隊 → 部署部隊 → 戰鬥 → 遊戲結束。消滅敵方所有單位即可勝利；己方單位全數被消滅則失敗。</p>
+      <h3>購買與部署</h3>
+      <ul>
+        <li>每方初始 1,000 Credits；玩家可自由購買，同一兵種可購買多個；可移除已購買部隊退回 Credits；必須至少購買 1 個單位；未使用 Credits 不會帶入戰鬥，開戰後不能購買或獲得增援。</li>
+        <li>紅軍（玩家）部署區為最左側 3 列，藍軍（AI）為最右側 3 列；部署位置必須符合兵種地形限制。</li>
+        <li>每個格子最多容納 1 個地面單位 ＋ 1 個空中單位，因此戰機可與地面單位位於同一格。AI 使用固定 1,000 Credits 組合並自動合法部署。</li>
+      </ul>
+      <h3>回合與行動點</h3>
+      <ul>
+        <li>每方每回合擁有 <b>2 AP</b>；移動一次消耗 1 AP、攻擊一次消耗 1 AP；查看資料、選擇單位、結束回合消耗 0 AP。剩餘 AP 不會保留。</li>
+        <li>行動順序：紅軍回合 → 藍軍回合 → 紅軍回合……直到分出勝負。</li>
+        <li>每個單位每回合最多移動 1 次、最多攻擊 2 次（大炮與戰機最多攻擊 1 次）；可先移動後攻擊，也可先攻擊後移動。</li>
+        <li><b>大炮</b>移動後不能於同一回合攻擊；<b>戰機</b>每回合最多攻擊 1 次。</li>
+      </ul>
+      <h3>移動與攻擊規則</h3>
+      <ul>
+        <li>地面單位不能穿越或停留於其他地面單位所在格；戰機可飛越地形、地面部隊及敵軍，但不可停留於已有空中單位的格子。</li>
+        <li>第一版攻擊 100% 命中、無視線遮擋、無最小射程；只要目標在射程內、符合攻擊類型且有足夠 AP 即可攻擊。</li>
+        <li>傷害公式：<b>基礎攻擊力 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7、山地步兵 ×0.6、城市步兵 ×0.5；戰機不受地形防禦加成影響，其他地面單位亦無地形減傷。</li>
+        <li>攻擊類型：步兵／坦克／大炮／戰機只能攻擊地面單位；防空車只能攻擊戰機；戰機不能攻擊其他戰機。</li>
+      </ul>
+      <h3>兵種數值</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th class="left">兵種</th><th>價格</th><th>HP</th><th>攻擊</th><th>移動</th><th>射程</th><th>層級</th><th>可攻擊目標</th></tr></thead>
+        <tbody>${unitRows}</tbody>
+      </table></div>
+      <h3>地形通行與防禦</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th class="left">地形</th><th>步兵</th><th>坦克</th><th>大炮</th><th>防空車</th><th>戰機</th><th class="left">防禦效果</th></tr></thead>
+        <tbody>${terrainRows}</tbody>
+      </table></div>
+      <p>注意：戰機不受任何地形通行限制，亦不受地形防禦加成影響。</p>
+      <h3>操作方式</h3>
+      <ul>
+        <li><b>滑鼠：</b>點擊選擇單位／目標格；按住拖動地圖；滾輪縮放；右上角按鈕可放大、縮小、重設畫面。</li>
+        <li><b>手機／平板：</b>點擊選擇單位與目標格；單指拖動地圖；雙指縮放；拖動或縮放不會誤觸移動。</li>
+        <li>戰鬥中先點擊己方單位，再點擊綠色格移動，或點擊紅色標記的敵軍攻擊；「移動／攻擊」按鈕可聚焦顯示對應範圍。</li>
+        <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、可攻擊目標紅色高亮、已選擇單位黃色邊框。</li>
+      </ul>
+      <h3>AI 行動原則</h3>
+      <p>AI 與玩家使用同一套規則及行動判定：優先擊殺可消滅的目標、選擇較有價值的攻擊目標、無法攻擊時才尋找合適位置移動、優先接近自己能攻擊的兵種，並避免無意義來回移動；無法行動時結束回合。</p>
+    `;
+  },
+
+  bindEvents() {
+    const el = this.el;
+
+    el['btn-menu-start'].addEventListener('click', () => this.startNewGame());
+    el['btn-menu-help'].addEventListener('click', () => this.openHelp());
+    el['btn-help-close'].addEventListener('click', () => this.closeHelp());
+    el['modal-help'].addEventListener('click', (e) => { if (e.target === el['modal-help']) this.closeHelp(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!el['modal-help'].classList.contains('hidden')) this.closeHelp();
+      }
+    });
+
+    // Purchase buttons (delegation)
+    el['purchase-grid'].addEventListener('click', (e) => {
+      const buyBtn = e.target.closest('[data-buy]');
+      const removeBtn = e.target.closest('[data-remove]');
+      if (buyBtn) {
+        const type = buyBtn.getAttribute('data-buy');
+        const res = PURCHASE_SYSTEM.buy(type);
+        if (res.ok) this.setMessage('purchase', `已購買 ${UNIT_TYPES[type].name}（-${UNIT_TYPES[type].cost} Credits）。`, 'good');
+        else this.setMessage('purchase', res.reason, 'error');
+        this.updatePurchaseUI();
+      } else if (removeBtn) {
+        const type = removeBtn.getAttribute('data-remove');
+        const res = PURCHASE_SYSTEM.remove(type);
+        if (res.ok) this.setMessage('purchase', `已移除 ${UNIT_TYPES[type].name}（+${UNIT_TYPES[type].cost} Credits）。`, 'info');
+        else this.setMessage('purchase', res.reason, 'error');
+        this.updatePurchaseUI();
+      }
+    });
+    el['btn-purchase-back'].addEventListener('click', () => this.goMainMenu());
+    el['btn-purchase-next'].addEventListener('click', () => {
+      const res = PURCHASE_SYSTEM.buildOrder();
+      if (!res.ok) {
+        this.setMessage('purchase', res.reason, 'error');
+        this.updatePurchaseUI();
+        return;
+      }
+      DEPLOYMENT_SYSTEM.enterDeployment(res.order);
+      this.hideModals();
+      this.showScreen('board');
+      RENDER_SYSTEM.resize();
+      RENDER_SYSTEM.fitCamera();
+      this.update();
+    });
+
+    // Deployment panel events
+    el['deploy-pending-list'].addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pid]');
+      if (!btn) return;
+      const pid = Number(btn.getAttribute('data-pid'));
+      const res = DEPLOYMENT_SYSTEM.selectPending(pid);
+      if (res.ok && res.selected) {
+        this.setMessage('deploy', `已選擇 ${UNIT_TYPES[res.selected.type].name}，請點擊綠色高亮格放置。`, 'info');
+      } else if (res.ok) {
+        this.setMessage('deploy', '已取消選擇。', 'info');
+      } else {
+        this.setMessage('deploy', res.reason, 'error');
+      }
+      this.update();
+    });
+    el['deploy-placed-list'].addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-uid]');
+      if (!btn) return;
+      const uid = btn.getAttribute('data-uid');
+      const unit = UNIT_SYSTEM.getUnitById(uid);
+      const name = unit ? UNIT_TYPES[unit.type].name : '單位';
+      const res = DEPLOYMENT_SYSTEM.undeployUnit(uid);
+      if (res.ok) this.setMessage('deploy', `已將 ${name} 移回待部署，請重新選擇位置。`, 'info');
+      else this.setMessage('deploy', res.reason, 'error');
+      this.update();
+    });
+    el['btn-clear-deploy'].addEventListener('click', () => {
+      const res = DEPLOYMENT_SYSTEM.clearDeployment();
+      if (res.ok) this.setMessage('deploy', '已清除所有部署，所有部隊回到待部署清單。', 'info');
+      this.update();
+    });
+    el['btn-start-battle'].addEventListener('click', () => {
+      const res = DEPLOYMENT_SYSTEM.startBattleFromDeployment();
+      if (!res.ok) {
+        this.setMessage('deploy', res.reason, 'error');
+        this.update();
+        return;
+      }
+      RENDER_SYSTEM.fitCamera();
+      this.update();
+    });
+
+    // Battle buttons
+    el['btn-move'].addEventListener('click', () => {
+      const battle = GAME_STATE.battle;
+      if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running) return;
+      battle.mode = battle.mode === 'move' ? 'both' : 'move';
+      if (battle.mode === 'move') this.setMessage('battle', '移動模式：點擊綠色高亮格移動（消耗 1 AP）。', 'info');
+      else this.setMessage('battle', '已顯示全部可行動範圍。', 'info');
+      this.update();
+    });
+    el['btn-attack'].addEventListener('click', () => {
+      const battle = GAME_STATE.battle;
+      if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running) return;
+      battle.mode = battle.mode === 'attack' ? 'both' : 'attack';
+      if (battle.mode === 'attack') this.setMessage('battle', '攻擊模式：點擊紅色標記的敵軍攻擊（消耗 1 AP）。', 'info');
+      else this.setMessage('battle', '已顯示全部可行動範圍。', 'info');
+      this.update();
+    });
+    el['btn-end-turn'].addEventListener('click', () => GAME_CONTROLLER.onPlayerEndTurn());
+
+    // Map zoom controls
+    el['btn-zoom-in'].addEventListener('click', () => {
+      const cam = GAME_STATE.camera;
+      RENDER_SYSTEM.zoomAt(cam.vw / 2, cam.vh / 2, cam.zoom * 1.25);
+    });
+    el['btn-zoom-out'].addEventListener('click', () => {
+      const cam = GAME_STATE.camera;
+      RENDER_SYSTEM.zoomAt(cam.vw / 2, cam.vh / 2, cam.zoom / 1.25);
+    });
+    el['btn-fit-map'].addEventListener('click', () => { RENDER_SYSTEM.fitCamera(); });
+
+    // Game over buttons
+    el['btn-gameover-restart'].addEventListener('click', () => { this.hideModals(); this.startNewGame(); });
+    el['btn-gameover-menu'].addEventListener('click', () => { this.hideModals(); this.goMainMenu(); });
+  },
+
+  hideModals() {
+    if (this.el['modal-help']) this.el['modal-help'].classList.add('hidden');
+    if (this.el['modal-gameover']) this.el['modal-gameover'].classList.add('hidden');
+  },
+  openHelp() { this.el['modal-help'].classList.remove('hidden'); },
+  closeHelp() { this.el['modal-help'].classList.add('hidden'); },
+
+  showGameOverModal() {
+    const go = GAME_STATE.gameOver;
+    if (!go) return;
+    const won = go.winner === 'red';
+    const sideLabel = (side) => side === 'red' ? '紅軍' : '藍軍';
+    const forceList = (units) => {
+      if (!units || !units.length) return '<li>無</li>';
+      return units.map(u => {
+        const d = UNIT_TYPES[u.type];
+        return `<li>${sideLabel(u.side)}・${d.name} HP ${u.hp}/${u.maxHp}</li>`;
+      }).join('');
+    };
+    this.el['gameover-content'].innerHTML = `
+      <div class="gameover-title ${won ? 'win' : 'lose'}" id="gameover-title">${won ? '勝利！' : '失敗！'}</div>
+      <div class="gameover-sub">${won ? '敵軍已全數被消滅，戰場由紅軍掌控。' : '我軍已全數被消滅，戰場由藍軍掌控。'}</div>
+      <div class="go-stats">
+        <div><span>總回合數</span><b>${go.turns}</b></div>
+        <div><span>紅軍剩餘單位</span><b>${go.redRemaining}</b></div>
+        <div><span>藍軍剩餘單位</span><b>${go.blueRemaining}</b></div>
+      </div>
+      <div class="go-forces">
+        <div class="go-force"><h4>紅軍剩餘兵力</h4><ul>${forceList(go.redUnits)}</ul></div>
+        <div class="go-force"><h4>藍軍剩餘兵力</h4><ul>${forceList(go.blueUnits)}</ul></div>
+      </div>
+    `;
+    this.el['modal-gameover'].classList.remove('hidden');
+    const btn = this.el['btn-gameover-restart'];
+    if (btn) { try { btn.focus(); } catch (err) { /* ignore */ } }
+  },
+
+  showScreen(name) {
+    const map = { menu: 'screen-menu', purchase: 'screen-purchase', board: 'screen-board' };
+    for (const key of Object.keys(map)) {
+      const el = this.el[map[key]];
+      if (!el) continue;
+      el.classList.toggle('hidden', key !== name);
+    }
+    if (name === 'board') {
+      RENDER_SYSTEM.resize();
+      if (GAME_STATE.camera.autoFit) RENDER_SYSTEM.fitCamera();
+    } else if (this.el['side-panel']) {
+      GAME_STATE.camera.hover = null;
+    }
+  },
+
+  startNewGame() {
+    GAME_STATE.ai.running = false;
+    GAME_STATE.ai.token += 1;
+    GAME_STATE.phase = 'ARMY_PURCHASE';
+    PURCHASE_SYSTEM.reset();
+    GAME_STATE.deployPool = [];
+    GAME_STATE.deploySelectedPid = null;
+    GAME_STATE.units = [];
+    GAME_STATE.nextUnitId = 1;
+    GAME_STATE.nextPoolId = 1;
+    GAME_STATE.effects = [];
+    GAME_STATE.gameOver = null;
+    GAME_STATE.battle = { turn: 1, side: 'red', ap: CONFIG.AP_PER_TURN, selectedUnitId: null, infoUnitId: null, mode: 'both' };
+    GAME_STATE.camera.autoFit = true;
+    GAME_STATE.ui.purchaseMessage = { text: '選擇你的部隊，組成 1,000 Credits 的軍隊。', tone: 'info' };
+    GAME_STATE.ui.deployMessage = { text: '', tone: 'info' };
+    GAME_STATE.ui.battleMessage = { text: '', tone: 'info' };
+    this.hideModals();
+    this.showScreen('purchase');
+    this.update();
+  },
+
+  goMainMenu() {
+    GAME_STATE.ai.running = false;
+    GAME_STATE.ai.token += 1;
+    GAME_STATE.phase = 'MAIN_MENU';
+    GAME_STATE.effects = [];
+    GAME_STATE.gameOver = null;
+    GAME_STATE.deployPool = [];
+    GAME_STATE.deploySelectedPid = null;
+    GAME_STATE.units = [];
+    this.hideModals();
+    this.showScreen('menu');
+  },
+
+  setMessage(slot, text, tone) {
+    const key = slot + 'Message';
+    if (!GAME_STATE.ui[key]) GAME_STATE.ui[key] = { text: '', tone: 'info' };
+    GAME_STATE.ui[key].text = text || '';
+    GAME_STATE.ui[key].tone = tone || 'info';
+  },
+
+  update() {
+    if (!this.initialized) return;
+    const phase = GAME_STATE.phase;
+    if (phase === 'ARMY_PURCHASE') this.updatePurchaseUI();
+    else if (phase === 'UNIT_DEPLOYMENT') this.updateDeployUI();
+    else if (phase === 'BATTLE' || phase === 'GAME_OVER') this.updateBattleUI();
+  },
+
+  updatePurchaseUI() {
+    const el = this.el;
+    el['purchase-credits'].textContent = String(GAME_STATE.credits);
+    el['purchase-total'].textContent = String(PURCHASE_SYSTEM.getTotalCount());
+    const msg = GAME_STATE.ui.purchaseMessage;
+    el['purchase-msg'].textContent = msg.text || '';
+    el['purchase-msg'].className = 'msg ' + (msg.tone || 'info');
+
+    for (const type of UNIT_ORDER) {
+      const def = UNIT_TYPES[type];
+      const count = GAME_STATE.purchase[type];
+      const card = el['purchase-grid'].querySelector(`.unit-card[data-type="${type}"]`);
+      if (!card) continue;
+      card.classList.toggle('purchased', count > 0);
+      const countEl = card.querySelector(`[data-count="${type}"]`);
+      if (countEl) countEl.textContent = String(count);
+      const buyBtn = card.querySelector('[data-buy]');
+      const removeBtn = card.querySelector('[data-remove]');
+      if (buyBtn) buyBtn.disabled = GAME_STATE.credits < def.cost;
+      if (removeBtn) removeBtn.disabled = count <= 0;
+    }
+    el['btn-purchase-next'].disabled = PURCHASE_SYSTEM.getTotalCount() < 1;
+  },
+
+  updateDeployUI() {
+    const el = this.el;
+    el['panel-deploy'].classList.remove('hidden');
+    el['panel-battle'].classList.add('hidden');
+
+    el['deploy-pending-count'].textContent = String(GAME_STATE.deployPool.length);
+    const redPlaced = GAME_STATE.units.filter(u => u.side === 'red');
+    el['deploy-placed-count'].textContent = String(redPlaced.length);
+
+    if (!GAME_STATE.deployPool.length) {
+      el['deploy-pending-list'].innerHTML = '<span class="empty-note">所有部隊已部署。</span>';
+    } else {
+      el['deploy-pending-list'].innerHTML = GAME_STATE.deployPool.map(item => {
+        const def = UNIT_TYPES[item.type];
+        const selected = GAME_STATE.deploySelectedPid === item.pid;
+        return `<button type="button" class="pick-chip${selected ? ' selected' : ''}" data-pid="${item.pid}" aria-pressed="${selected}"><span class="mini-token red">${def.short}</span><span>${def.name}</span></button>`;
+      }).join('');
+    }
+
+    if (!redPlaced.length) {
+      el['deploy-placed-list'].innerHTML = '<span class="empty-note">尚未部署任何部隊。</span>';
+    } else {
+      el['deploy-placed-list'].innerHTML = redPlaced.map(u => {
+        const def = UNIT_TYPES[u.type];
+        return `<button type="button" class="pick-chip placed" data-uid="${u.id}" title="點擊撤下此單位"><span class="mini-token red">${def.short}</span><span>${def.name}</span><span class="chip-x">撤下</span></button>`;
+      }).join('');
+    }
+
+    el['btn-clear-deploy'].disabled = redPlaced.length === 0;
+    el['btn-start-battle'].disabled = !(GAME_STATE.deployPool.length === 0 && redPlaced.length > 0);
+
+    const msg = GAME_STATE.ui.deployMessage;
+    el['deploy-msg'].textContent = msg.text || '';
+    el['deploy-msg'].className = 'msg ' + (msg.tone || 'info');
+  },
+
+  updateBattleUI() {
+    const el = this.el;
+    el['panel-deploy'].classList.add('hidden');
+    el['panel-battle'].classList.remove('hidden');
+
+    const battle = GAME_STATE.battle;
+    const phase = GAME_STATE.phase;
+    const redTurn = phase === 'BATTLE' && battle.side === 'red' && !GAME_STATE.ai.running;
+    const isBattlePhase = phase === 'BATTLE';
+
+    el['hud-turn'].textContent = '第 ' + battle.turn + ' 回合';
+    const sideEl = el['hud-side'];
+    if (phase === 'GAME_OVER') {
+      sideEl.textContent = '戰鬥結束';
+      sideEl.className = 'badge neutral';
+    } else if (battle.side === 'red') {
+      sideEl.textContent = '紅軍（玩家）';
+      sideEl.className = 'badge red';
+    } else {
+      sideEl.textContent = GAME_STATE.ai.running ? '藍軍（AI 行動中…）' : '藍軍（AI）';
+      sideEl.className = 'badge blue';
+    }
+
+    const maxAp = CONFIG.AP_PER_TURN;
+    let pips = '';
+    for (let i = 0; i < maxAp; i++) pips += `<span class="ap-pip${i < battle.ap ? ' filled' : ''}"></span>`;
+    el['hud-ap'].innerHTML = pips;
+    el['hud-ap-text'].textContent = `${battle.ap} / ${maxAp}`;
+
+    el['hud-counts'].innerHTML = `<span><span class="dot red"></span>紅軍 ${UNIT_SYSTEM.countAlive('red')}</span><span><span class="dot blue"></span>藍軍 ${UNIT_SYSTEM.countAlive('blue')}</span>`;
+
+    // 單位資料（已選或查看中的單位）
+    let infoUnit = null;
+    if (battle.infoUnitId) infoUnit = UNIT_SYSTEM.getUnitById(battle.infoUnitId);
+    if (!infoUnit && battle.selectedUnitId) infoUnit = UNIT_SYSTEM.getUnitById(battle.selectedUnitId);
+    if (infoUnit && infoUnit.hp <= 0) infoUnit = null;
+    if (!infoUnit && battle.infoUnitId) battle.infoUnitId = null;
+
+    if (!infoUnit) {
+      el['unit-info'].innerHTML = `<div class="unit-info-empty">${redTurn ? '點擊地圖上的己方部隊以選擇並查看資料；點擊敵軍可查看敵方資料。' : '點擊地圖上的部隊可查看資料。'}</div>`;
+    } else {
+      const def = UNIT_TYPES[infoUnit.type];
+      const isOwn = infoUnit.side === 'red';
+      const isSelected = battle.selectedUnitId === infoUnit.id;
+      const pct = Math.round((infoUnit.hp / infoUnit.maxHp) * 100);
+      const hpClass = pct > 50 ? '' : (pct > 25 ? ' mid' : ' low');
+      const targetText = def.targets.includes('ground') ? '地面單位' : '空中單位';
+      const layerText = infoUnit.layer === 'air' ? '空中層' : '地面層';
+      let statusText = '';
+      if (isOwn) {
+        const attackLimit = def.maxAttacks === 1 ? '1' : '2';
+        const moveState = infoUnit.movedThisTurn ? '已移動' : '可移動';
+        const attacksLeft = Math.max(0, def.maxAttacks - infoUnit.attacksThisTurn);
+        statusText = `本回合：${moveState}・可攻擊 ${attacksLeft}/${attackLimit} 次`;
+        if (infoUnit.type === 'artillery' && infoUnit.movedThisTurn) statusText += '（大炮移動後不能攻擊）';
+      }
+      const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(infoUnit);
+      const terrainName = TERRAIN_SYSTEM.getTerrainName(infoUnit.col, infoUnit.row);
+      const defenseLine = (isOwn && mult < 1) ? `所在地形：${terrainName}（傷害倍率 ×${mult}）` : '';
+      const infoTag = isOwn ? `<span class="tag own">${isSelected ? '已選擇' : '我方'}</span>` : '<span class="tag enemy">敵方</span>';
+      el['unit-info'].innerHTML = `
+        <div class="unit-card-battle">
+          <div class="unit-card-top">
+            <span class="mini-token ${infoUnit.side}">${def.short}</span>
+            <div class="unit-card-title">
+              <strong>${def.name}</strong>
+              <small>${isOwn ? '紅軍（玩家）' : '藍軍（AI）'}・${layerText}</small>
+            </div>
+            ${infoTag}
+          </div>
+          <div class="hp-line">
+            <div class="hp-bar"><div class="hp-fill${hpClass}" style="width:${pct}%"></div></div>
+            <span>HP ${infoUnit.hp} / ${infoUnit.maxHp}</span>
+          </div>
+          <div class="stat-grid">
+            <div><span>攻擊</span><b>${def.attack}</b></div>
+            <div><span>移動</span><b>${def.move}</b></div>
+            <div><span>射程</span><b>${def.range}</b></div>
+            <div><span>層級</span><b>${infoUnit.layer === 'air' ? '空中' : '地面'}</b></div>
+          </div>
+          <div class="unit-meta">可攻擊目標：${targetText}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
+        </div>
+      `;
+    }
+
+    // 行動按鈕狀態
+    const selected = battle.selectedUnitId ? UNIT_SYSTEM.getUnitById(battle.selectedUnitId) : null;
+    const selectedOwn = (isBattlePhase && selected && selected.side === 'red' && selected.hp > 0) ? selected : null;
+    if (!selectedOwn) {
+      battle.selectedUnitId = null;
+      if (battle.mode !== 'both') battle.mode = 'both';
+    }
+    const canMove = !!(redTurn && selectedOwn && MOVEMENT_SYSTEM.getValidMoves(selectedOwn).length > 0);
+    const canAttack = !!(redTurn && selectedOwn && COMBAT_SYSTEM.getValidAttacks(selectedOwn).length > 0);
+
+    if (battle.mode === 'move' && !canMove && canAttack) battle.mode = 'both';
+    if (battle.mode === 'attack' && !canAttack && canMove) battle.mode = 'both';
+    if (!canMove && !canAttack) battle.mode = 'both';
+
+    el['btn-move'].disabled = !canMove;
+    el['btn-attack'].disabled = !canAttack;
+    el['btn-move'].classList.toggle('active', battle.mode === 'move');
+    el['btn-attack'].classList.toggle('active', battle.mode === 'attack');
+    el['btn-end-turn'].disabled = !redTurn;
+    el['btn-end-turn'].textContent = phase === 'GAME_OVER' ? '戰鬥結束' : (!redTurn && isBattlePhase ? 'AI 行動中…' : '結束回合');
+
+    const msg = GAME_STATE.ui.battleMessage;
+    el['battle-msg'].textContent = msg.text || '';
+    el['battle-msg'].className = 'msg ' + (msg.tone || 'info');
+  }
+};
+
+/* =========================================================================
+   GAME_CONTROLLER —— 玩家與 AI 共用的行動執行、特效回饋及 AI 回合流程
+   ========================================================================= */
+const GAME_CONTROLLER = {
+  move(unitId, col, row) {
+    const unit = UNIT_SYSTEM.getUnitById(unitId);
+    if (!unit) return { ok: false, reason: '單位不存在。' };
+    const fromPos = RENDER_SYSTEM.getUnitMarkerWorldPos(unit);
+    const res = MOVEMENT_SYSTEM.performMove(unitId, col, row);
+    if (!res.ok) return res;
+
+    unit.anim = { fromX: fromPos.x, fromY: fromPos.y, start: performance.now(), duration: 240 };
+    if (unit.side === 'red' && GAME_STATE.battle.selectedUnitId === unit.id) {
+      GAME_STATE.battle.infoUnitId = unit.id;
+    }
+    const def = UNIT_TYPES[unit.type];
+    const sideName = unit.side === 'red' ? '紅軍' : '藍軍';
+    let text = `${sideName} ${def.name} 完成移動（剩餘 AP ${GAME_STATE.battle.ap}）。`;
+    if (unit.side === 'red' && GAME_STATE.battle.ap <= 0) text += ' AP 已用完，請結束回合。';
+    UI_SYSTEM.setMessage('battle', text, 'info');
+    UI_SYSTEM.update();
+    return res;
+  },
+
+  attack(attackerId, targetId) {
+    const attacker = UNIT_SYSTEM.getUnitById(attackerId);
+    const target = UNIT_SYSTEM.getUnitById(targetId);
+    if (!attacker || !target) return { ok: false, reason: '目標不存在。' };
+    const fromPos = RENDER_SYSTEM.getUnitMarkerWorldPos(attacker);
+    const toPos = RENDER_SYSTEM.getUnitMarkerWorldPos(target);
+    const res = COMBAT_SYSTEM.performAttack(attackerId, targetId);
+    if (!res.ok) return res;
+
+    const now = performance.now();
+    GAME_STATE.effects.push({
+      type: 'attack', fromX: fromPos.x, fromY: fromPos.y, toX: toPos.x, toY: toPos.y,
+      color: attacker.side === 'red' ? '#ff9a76' : '#7cc0ff', start: now, duration: 280
+    });
+    GAME_STATE.effects.push({
+      type: 'damage', x: toPos.x, y: toPos.y, amount: res.damage, killed: res.killed,
+      start: now + 100, duration: 980
+    });
+    if (res.killed) {
+      GAME_STATE.effects.push({
+        type: 'death', x: toPos.x, y: toPos.y,
+        color: target.side === 'red' ? CONFIG.COLORS.red : CONFIG.COLORS.blue,
+        start: now + 90, duration: 680
+      });
+    }
+
+    if (attacker.side === 'red' && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.selectedUnitId === attacker.id) {
+      GAME_STATE.battle.infoUnitId = attacker.id;
+    }
+    const atkName = UNIT_TYPES[attacker.type].name;
+    const tgtName = UNIT_TYPES[target.type].name;
+    const sideName = attacker.side === 'red' ? '紅軍' : '藍軍';
+    if (res.victory) {
+      const won = res.victory.winner === 'red';
+      UI_SYSTEM.setMessage('battle', `${sideName} ${atkName} 擊毀 ${tgtName}！${won ? '紅軍勝利！' : '藍軍勝利！'}`, won ? 'good' : 'error');
+    } else if (res.killed) {
+      UI_SYSTEM.setMessage('battle', `${sideName} ${atkName} 擊毀 ${tgtName}！（剩餘 AP ${GAME_STATE.battle.ap}）`, 'good');
+    } else {
+      UI_SYSTEM.setMessage('battle', `${sideName} ${atkName} 攻擊 ${tgtName}，造成 ${res.damage} 傷害（目標剩餘 HP ${res.targetRemainingHp}，剩餘 AP ${GAME_STATE.battle.ap}）。`, 'info');
+    }
+
+    if (res.victory) {
+      UI_SYSTEM.update();
+      this.scheduleGameOver(res.victory);
+    } else {
+      UI_SYSTEM.update();
+    }
+    return res;
+  },
+
+  scheduleGameOver(go) {
+    setTimeout(() => {
+      if (GAME_STATE.gameOver === go && GAME_STATE.phase === 'GAME_OVER') {
+        UI_SYSTEM.showGameOverModal();
+      }
+    }, 650);
+  },
+
+  onPlayerEndTurn() {
+    if (GAME_STATE.phase !== 'BATTLE') return;
+    if (GAME_STATE.battle.side !== 'red' || GAME_STATE.ai.running) return;
+    TURN_SYSTEM.endTurn(); // → 藍軍回合
+    this.startAITurn();
+  },
+
+  startAITurn() {
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
+    GAME_STATE.ai.running = true;
+    const token = ++GAME_STATE.ai.token;
+    UI_SYSTEM.setMessage('battle', '藍軍行動中…', 'info');
+    UI_SYSTEM.update();
+    setTimeout(() => this.aiStep(token), 500);
+  },
+
+  aiStep(token) {
+    if (token !== GAME_STATE.ai.token) return;
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
+    if (GAME_STATE.battle.ap <= 0) { this.finishAITurn(token); return; }
+
+    const action = AI_SYSTEM.chooseAction('blue');
+    if (!action) { this.finishAITurn(token); return; }
+
+    let res = { ok: false, reason: '未知行動' };
+    if (action.type === 'attack') res = this.attack(action.attackerId, action.targetId);
+    else if (action.type === 'move') res = this.move(action.unitId, action.col, action.row);
+
+    if (token !== GAME_STATE.ai.token) return; // victory or reset invalidated this turn
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
+    if (!res.ok) { this.finishAITurn(token); return; }
+
+    if (GAME_STATE.battle.ap <= 0) {
+      setTimeout(() => {
+        if (token === GAME_STATE.ai.token) this.finishAITurn(token);
+      }, 700);
+    } else {
+      setTimeout(() => this.aiStep(token), 620);
+    }
+  },
+
+  finishAITurn(token) {
+    if (token !== GAME_STATE.ai.token) return;
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
+    GAME_STATE.ai.running = false;
+    TURN_SYSTEM.endTurn(); // → 紅軍新回合
+    UI_SYSTEM.setMessage('battle', `第 ${GAME_STATE.battle.turn} 回合：輪到紅軍行動（${GAME_STATE.battle.ap} AP）。`, 'info');
+    UI_SYSTEM.update();
+  },
+
+  handleTap(sx, sy) {
+    if (GAME_STATE.phase === 'GAME_OVER') return;
+    const world = RENDER_SYSTEM.screenToWorld(sx, sy);
+    const tile = HEX_GRID.worldToTile(world.x, world.y);
+    if (!tile) return;
+    if (GAME_STATE.phase === 'UNIT_DEPLOYMENT') {
+      this.handleDeploymentTap(tile.col, tile.row, world.x, world.y);
+    } else if (GAME_STATE.phase === 'BATTLE') {
+      this.handleBattleTap(tile.col, tile.row, world.x, world.y);
+    }
+  },
+
+  handleDeploymentTap(col, row, wx, wy) {
+    const clicked = RENDER_SYSTEM.pickUnitAtTileWorld(col, row, wx, wy);
+    if (GAME_STATE.deploySelectedPid != null) {
+      const pending = DEPLOYMENT_SYSTEM.getPendingItem(GAME_STATE.deploySelectedPid);
+      if (!pending) {
+        GAME_STATE.deploySelectedPid = null;
+        UI_SYSTEM.update();
+        return;
+      }
+      if (DEPLOYMENT_SYSTEM.canDeployAt('red', pending.type, col, row)) {
+        const res = DEPLOYMENT_SYSTEM.placePending(GAME_STATE.deploySelectedPid, col, row);
+        if (res.ok) {
+          UI_SYSTEM.setMessage('deploy', `已部署 ${UNIT_TYPES[pending.type].name}。`, 'good');
+        } else {
+          UI_SYSTEM.setMessage('deploy', res.reason, 'error');
+        }
+      } else {
+        UI_SYSTEM.setMessage('deploy', '此格無法部署：需位於左側部署區、符合地形限制，且同層未被佔用。', 'error');
+      }
+    } else if (clicked) {
+      const name = UNIT_TYPES[clicked.type].name;
+      const res = DEPLOYMENT_SYSTEM.undeployUnit(clicked.id);
+      if (res.ok) UI_SYSTEM.setMessage('deploy', `已將 ${name} 移回待部署，請重新選擇位置。`, 'info');
+    } else {
+      UI_SYSTEM.setMessage('deploy', '請先在下方清單選擇要部署的部隊，再點擊綠色高亮格。', 'info');
+    }
+    UI_SYSTEM.update();
+  },
+
+  handleBattleTap(col, row, wx, wy) {
+    const battle = GAME_STATE.battle;
+    if (battle.side !== 'red' || GAME_STATE.ai.running) return;
+    const clicked = RENDER_SYSTEM.pickUnitAtTileWorld(col, row, wx, wy);
+    const unitsAt = UNIT_SYSTEM.getUnitsAt(col, row);
+    let selected = battle.selectedUnitId ? UNIT_SYSTEM.getUnitById(battle.selectedUnitId) : null;
+    if (selected && (selected.hp <= 0 || selected.side !== 'red')) {
+      selected = null;
+      battle.selectedUnitId = null;
+    }
+
+    if (selected) {
+      const attackTargets = COMBAT_SYSTEM.getValidAttacks(selected);
+      const attackableAtTile = attackTargets.filter(t => t.col === col && t.row === row);
+      if (attackableAtTile.length) {
+        const target = attackableAtTile.find(t => clicked && t.id === clicked.id) || attackableAtTile[0];
+        const res = this.attack(selected.id, target.id);
+        if (!res.ok) {
+          UI_SYSTEM.setMessage('battle', res.reason || '無法攻擊。', 'error');
+          UI_SYSTEM.update();
+        }
+        return;
+      }
+
+      // 移動到可到達格（若該格有敵軍但非可攻擊目標，例如戰機飛到敵方地面單位所在格）
+      const moves = MOVEMENT_SYSTEM.getValidMoves(selected);
+      const canMoveTo = moves.some(m => m.col === col && m.row === row);
+      const enemyAtTile = unitsAt.find(u => u.side !== 'red');
+
+      if (canMoveTo && !enemyAtTile) {
+        const res = this.move(selected.id, col, row);
+        if (!res.ok) {
+          UI_SYSTEM.setMessage('battle', res.reason || '無法移動。', 'error');
+          UI_SYSTEM.update();
+        }
+        return;
+      }
+      if (canMoveTo && enemyAtTile) {
+        // 只有戰機可與地面敵軍同格；攻擊優先，若敵軍非攻擊目標／超出射程則可移動到該格
+        const res = this.move(selected.id, col, row);
+        if (!res.ok) {
+          UI_SYSTEM.setMessage('battle', res.reason || '無法移動。', 'error');
+          UI_SYSTEM.update();
+        }
+        return;
+      }
+
+      if (enemyAtTile) {
+        const enemy = (clicked && clicked.side !== 'red') ? clicked : enemyAtTile;
+        battle.infoUnitId = enemy.id;
+        let reason;
+        if (battle.ap < 1) {
+          reason = 'AP 已用完，請結束回合。';
+        } else if (!UNIT_TYPES[selected.type].targets.includes(enemy.layer)) {
+          reason = selected.type === 'antiAir' ? '防空車只能攻擊戰機，不能攻擊地面單位。' : '此兵種不能攻擊戰機。';
+        } else {
+          reason = COMBAT_SYSTEM.getAttackReason(selected, enemy) || '目前無法攻擊該目標。';
+        }
+        UI_SYSTEM.setMessage('battle', reason, 'error');
+        UI_SYSTEM.update();
+        return;
+      }
+
+      if (clicked && clicked.side === 'red') {
+        if (clicked.id !== selected.id) {
+          battle.selectedUnitId = clicked.id;
+          battle.infoUnitId = clicked.id;
+          battle.mode = 'both';
+          UI_SYSTEM.setMessage('battle', `已選擇 ${UNIT_TYPES[clicked.type].name}。`, 'info');
+          UI_SYSTEM.update();
+        }
+        return;
+      }
+
+      if (battle.ap <= 0) UI_SYSTEM.setMessage('battle', 'AP 已用完，請結束回合。', 'warn');
+      else if (!moves.length && !attackTargets.length) UI_SYSTEM.setMessage('battle', '此單位本回合已無法再移動或攻擊。', 'warn');
+      else UI_SYSTEM.setMessage('battle', '無法移動到該格（地形、距離或佔用限制）。', 'error');
+      UI_SYSTEM.update();
+      return;
+    }
+
+    // 尚未選擇己方單位
+    if (clicked && clicked.side === 'red') {
+      battle.selectedUnitId = clicked.id;
+      battle.infoUnitId = clicked.id;
+      battle.mode = 'both';
+      UI_SYSTEM.setMessage('battle', battle.ap > 0 ? '選擇移動格（綠色）或攻擊目標（紅色標記）。' : 'AP 已用完，請結束回合。', 'info');
+    } else if (clicked && clicked.side === 'blue') {
+      battle.infoUnitId = clicked.id;
+      UI_SYSTEM.setMessage('battle', '敵方單位資料。請先選擇己方單位再行動。', 'info');
+    }
+    UI_SYSTEM.update();
+  }
+};
+
+/* ---- Bootstrap (browser only; logic modules above can also be tested standalone) ---- */
+if (typeof document !== 'undefined') {
+  UI_SYSTEM.init();
+}
+</script>
+</body>
+</html>
