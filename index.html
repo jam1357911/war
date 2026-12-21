@@ -109,7 +109,7 @@
   .help-body ul{ margin:6px 0 6px; padding-left:20px; }
   .help-body li{ margin:3px 0; }
   .table-wrap{ overflow-x:auto; margin:8px 0 4px; border-radius:8px; }
-  .help-body table{ border-collapse:collapse; width:100%; min-width:520px; font-size:12.5px; }
+  .help-body table{ border-collapse:collapse; width:100%; min-width:680px; font-size:12.5px; }
   .help-body th, .help-body td{ border:1px solid #2d4050; padding:6px 8px; text-align:center; }
   .help-body th{ background:#1c2b38; color:#dbe9f4; font-weight:700; }
   .help-body td.left, .help-body th.left{ text-align:left; }
@@ -156,7 +156,7 @@
   .unit-en{ font-size:10.5px; color:#8499aa; letter-spacing:.05em; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .price{ font-size:17px; font-weight:900; color:var(--accent-soft); white-space:nowrap; }
   .price small{ font-size:10px; font-weight:600; color:#b5a686; }
-  .stats-mini{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; }
+  .stats-mini{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:4px; }
   .stats-mini div{ background:#101922; border:1px solid #263746; border-radius:7px; padding:4px 2px; text-align:center; }
   .stats-mini span{ display:block; font-size:10px; color:#8ea2b3; }
   .stats-mini b{ display:block; font-size:14px; color:#edf5fb; margin-top:1px; }
@@ -470,14 +470,14 @@
           <button type="button" id="btn-end-turn" class="btn primary">結束回合</button>
         </div>
         <p id="battle-msg" class="msg info" aria-live="polite"></p>
-        <p class="hint">選擇單位後：綠色格＝移動半徑（可到達格）；淡紅色範圍＝攻擊半徑；紅色標記＝可攻擊目標。左上角「重新開始」可隨時重開新一局。</p>
+        <p class="hint">選擇單位後：綠色格＝移動半徑；淡紅色範圍＝對地攻擊半徑；淡橙色虛線範圍＝對空攻擊半徑（射程依目標類型而定）；紅色標記＝可攻擊目標。左上角「重新開始」可隨時重開新一局。</p>
         <details id="panel-legend" class="legend">
           <summary>地形圖例與顏色提示</summary>
           <div id="legend-grid" class="legend-grid"></div>
           <div class="legend-notes">
             紅軍＝玩家（最下方 3 排部署）；藍軍＝AI（最上方 3 排部署）。<br>
-            綠色格＝移動半徑（可到達格）；淡紅色＝攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
-            每格只可容納 1 個單位（地面與空中不可同格）。戰機不受地形通行限制與地形防禦加成影響，並可攻擊戰機。<br>
+            綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
+            每格只可容納 1 個單位（地面與空中不可同格）。所有兵種均可攻擊敵方戰機，對空攻擊不受地形減傷影響。<br>
             行動點（AP）用完後會自動結束回合。
           </div>
         </details>
@@ -600,40 +600,56 @@ const UNIT_ORDER = ['infantry', 'tank', 'artillery', 'aircraft', 'antiAir'];
 
 // 所有兵種數值集中管理
 const UNIT_TYPES = {
+  // 集中設定：attack/range = 對地攻擊力及射程；airAttack/airRange = 對空攻擊力及射程
   infantry: {
     name: '步兵', en: 'Infantry', short: '步',
-    cost: 100, hp: 100, attack: 20, airAttack: 35, move: 3, range: 2,
+    cost: 100, hp: 100,
+    attack: 20, range: 2,
+    airAttack: 15, airRange: 2,
+    move: 3,
     layer: 'ground', targets: ['ground', 'air'],
     maxAttacks: 2, canAttackAfterMove: true,
-    desc: '可進入森林並利用森林減傷。可攻擊地面單位；亦可攻擊戰機，但對空攻擊力為 35（低於防空車的 70）。'
+    desc: '可進入森林並利用森林減傷。對地攻擊 20（射程 2）；對空攻擊 15（射程 2）。'
   },
   tank: {
     name: '坦克', en: 'Tank', short: '坦',
-    cost: 250, hp: 250, attack: 60, move: 4, range: 3,
-    layer: 'ground', targets: ['ground'],
+    cost: 250, hp: 250,
+    attack: 100, range: 3,
+    airAttack: 20, airRange: 3,
+    move: 4,
+    layer: 'ground', targets: ['ground', 'air'],
     maxAttacks: 2, canAttackAfterMove: true,
-    desc: '高 HP、攻擊力強。不能進入森林。可攻擊地面單位，不能攻擊戰機。'
+    desc: '高 HP、強大對地攻擊。不能進入森林。對地攻擊 100（射程 3）；對空攻擊 20（射程 3）。'
   },
   artillery: {
     name: '大炮', en: 'Artillery', short: '炮',
-    cost: 200, hp: 120, attack: 90, move: 1, range: 10,
-    layer: 'ground', targets: ['ground'],
+    cost: 200, hp: 120,
+    attack: 90, range: 10,
+    airAttack: 15, airRange: 3,
+    move: 1,
+    layer: 'ground', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: true,
-    desc: '超遠距離攻擊（射程 10）。移動後仍可攻擊，每回合最多攻擊 1 次；可攻擊地面單位。'
+    desc: '超遠距離對地攻擊 90（射程 10）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。'
   },
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
-    cost: 350, hp: 150, attack: 80, move: 8, range: 4,
+    cost: 350, hp: 150,
+    attack: 80, range: 4,
+    airAttack: 60, airRange: 4,
+    move: 8,
     layer: 'air', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: true,
-    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。可攻擊地面及空中單位（包括敵方戰機），每回合最多攻擊 1 次。'
+    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 4）；對空攻擊 60（射程 4），每回合最多攻擊 1 次。'
   },
   antiAir: {
     name: '防空車', en: 'Anti-Air', short: '防',
-    cost: 150, hp: 120, attack: 70, move: 3, range: 5,
+    cost: 150, hp: 120,
+    attack: 0, range: 0,
+    airAttack: 70, airRange: 5,
+    move: 3,
     layer: 'ground', targets: ['air'],
     maxAttacks: 2, canAttackAfterMove: true,
-    desc: '射程 5，專門攻擊戰機，對空攻擊力 70，不能攻擊地面單位。不能進入森林。'
+    desc: '專門對空：對空攻擊 70（射程 5），不能攻擊地面單位。不能進入森林。'
   }
 };
 
@@ -1405,15 +1421,30 @@ const MOVEMENT_SYSTEM = {
    COMBAT_SYSTEM —— 攻擊與傷害
    ========================================================================= */
 const COMBAT_SYSTEM = {
-  // 對空攻擊力可由兵種設定 airAttack 覆寫（例如步兵對空較弱）
+  _typeOf(unitOrType) {
+    return typeof unitOrType === 'string' ? unitOrType : (unitOrType && unitOrType.type);
+  },
+  // 依目標層級取得對地／對空攻擊力（所有對空數值集中於 UNIT_TYPES.airAttack）
+  getAttackForTarget(unitOrType, targetLayer) {
+    const def = UNIT_TYPES[this._typeOf(unitOrType)];
+    if (!def || !def.targets.includes(targetLayer)) return null;
+    return targetLayer === 'air' ? def.airAttack : def.attack;
+  },
+  // 依目標層級取得對地／對空射程（所有對空射程集中於 UNIT_TYPES.airRange）
+  getRangeForTarget(unitOrType, targetLayer) {
+    const def = UNIT_TYPES[this._typeOf(unitOrType)];
+    if (!def || !def.targets.includes(targetLayer)) return null;
+    return targetLayer === 'air' ? def.airRange : def.range;
+  },
   getBaseAttack(attacker, target) {
-    const def = UNIT_TYPES[attacker.type];
-    if (target && target.layer === 'air' && typeof def.airAttack === 'number') return def.airAttack;
-    return def.attack;
+    const atk = this.getAttackForTarget(attacker.type, target ? target.layer : 'ground');
+    return atk == null ? 0 : atk;
   },
   calcDamage(attacker, target) {
-    const base = this.getBaseAttack(attacker, target);
-    const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(target);
+    const base = this.getAttackForTarget(attacker.type, target.layer);
+    if (base == null) return 0;
+    // 地形減傷只作用於地面步兵；對空攻擊（空中目標）不受地形減傷影響
+    const mult = target.layer === 'air' ? 1 : TERRAIN_SYSTEM.getIncomingDamageMultiplier(target);
     return Math.max(0, Math.floor(base * mult + 1e-9));
   },
   getAttackReason(attacker, target) {
@@ -1426,15 +1457,16 @@ const COMBAT_SYSTEM = {
     const def = UNIT_TYPES[attacker.type];
     if (!def.targets.includes(target.layer)) {
       if (attacker.type === 'antiAir') return '防空車只能攻擊戰機，不能攻擊地面單位。';
-      if (target.layer === 'air') return `${def.name}不能攻擊戰機。`;
-      return '此兵種無法攻擊該目標。';
+      return `${def.name}無法攻擊該目標。`;
     }
     if (GAME_STATE.battle.ap < 1) return 'AP 不足，請結束回合。';
     if (attacker.movedThisTurn && !def.canAttackAfterMove) return `${def.name}移動後不能攻擊。`;
     if (attacker.attacksThisTurn >= def.maxAttacks) {
       return def.maxAttacks === 1 ? '此單位本回合已攻擊。' : '此單位本回合攻擊次數已達上限。';
     }
-    if (HEX_GRID.distance(attacker, target) > def.range) return '目標不在射程內。';
+    const range = this.getRangeForTarget(attacker.type, target.layer);
+    if (range == null) return `${def.name}無法攻擊該目標。`;
+    if (HEX_GRID.distance(attacker, target) > range) return '目標不在射程內。';
     return null;
   },
   getValidAttacks(attacker) {
@@ -1456,7 +1488,7 @@ const COMBAT_SYSTEM = {
     const damage = this.calcDamage(attacker, target);
     target.hp = Math.max(0, target.hp - damage);
     attacker.attacksThisTurn += 1;
-    GAME_STATE.battle.ap -= 1;
+    GAME_STATE.battle.ap -= 1; // 對地或對空攻擊每次均消耗 1 AP
 
     const killed = target.hp <= 0;
     const targetRemainingHp = target.hp;
@@ -1545,7 +1577,11 @@ const AI_SYSTEM = {
     const def = UNIT_TYPES[unit.type];
     if (!def.canAttackAfterMove || apAfter < 1) return false;
     if (unit.attacksThisTurn >= def.maxAttacks) return false;
-    return targetInfos.some(info => HEX_GRID.distanceCols(col, row, info.target.col, info.target.row) <= def.range);
+    return targetInfos.some(info => {
+      const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, info.target.layer);
+      if (range == null) return false;
+      return HEX_GRID.distanceCols(col, row, info.target.col, info.target.row) <= range;
+    });
   },
   _evaluatePosition(unit, col, row, apAfter, targetInfos) {
     const def = UNIT_TYPES[unit.type];
@@ -1554,10 +1590,12 @@ const AI_SYSTEM = {
     for (const info of targetInfos) {
       const t = info.target;
       const tdef = UNIT_TYPES[t.type];
+      const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, t.layer);
+      if (range == null) continue;
       const hexDist = HEX_GRID.distanceCols(col, row, t.col, t.row);
       const pathDistRaw = info.field[tileId];
       const pathDist = pathDistRaw < 0 ? 999 : pathDistRaw;
-      const inRange = hexDist <= def.range;
+      const inRange = hexDist <= range;
       const canHitNow = inRange && def.canAttackAfterMove && apAfter >= 1 && unit.attacksThisTurn < def.maxAttacks;
 
       let s;
@@ -1568,7 +1606,7 @@ const AI_SYSTEM = {
       } else if (inRange) {
         s = 500 - hexDist * 2 + tdef.cost * 0.5 + (t.maxHp - t.hp) * 0.2;
       } else {
-        const eff = Math.max(0, pathDist - def.range);
+        const eff = Math.max(0, pathDist - range);
         s = -eff * 30 - pathDist * 5 + tdef.cost * 0.3 + (t.maxHp - t.hp) * 0.15;
       }
       if (s > best) best = s;
@@ -1588,7 +1626,8 @@ const AI_SYSTEM = {
         // 優先擊殺；其次傷害量、目標價值、削弱程度
         let score = dmg * 10;
         if (killed) score += 100000 + tdef.cost * 20;
-        score += tdef.attack + tdef.cost * 0.3;
+        const targetThreat = Math.max(tdef.attack || 0, tdef.airAttack || 0);
+        score += targetThreat + tdef.cost * 0.3;
         score += (target.maxHp - target.hp) * 0.5;
         if (killed && dmg > target.hp) score -= (dmg - target.hp) * 0.1; // 輕微避免過度溢出傷害
         if (score > bestScore) {
@@ -1912,8 +1951,9 @@ const RENDER_SYSTEM = {
     if (stroke) { ctx.lineWidth = lineWidth || 2; ctx.strokeStyle = stroke; ctx.stroke(); }
   },
 
-  // 畫出六角形攻擊半徑的外圍紅線（只畫範圍外邊界，內部格不畫線）
-  _drawAttackRangeBoundary(unit, range, pulse) {
+  // 畫出六角形攻擊半徑的外圍線（只畫範圍外邊界，內部格不畫線）
+  // color/dash 由呼叫者按目標類型（對地／對空）傳入對應射程的樣式
+  _drawAttackRangeBoundary(unit, range, color, dash) {
     const ctx = this.ctx;
     const S = CONFIG.HEX_SIZE;
     const inRange = (col, row) => {
@@ -1921,10 +1961,11 @@ const RENDER_SYSTEM = {
       return HEX_GRID.distance(unit, { col, row }) <= range;
     };
     ctx.save();
-    ctx.strokeStyle = `rgba(255, 106, 86, ${0.78 + 0.20 * pulse})`;
+    ctx.strokeStyle = color || 'rgba(255, 106, 86, 0.86)';
     ctx.lineWidth = 3.2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    ctx.setLineDash(dash || []);
     for (const tile of MAP_SYSTEM.allTiles()) {
       if (!inRange(tile.col, tile.row)) continue;
       const center = HEX_GRID.tileToWorld(tile.col, tile.row);
@@ -2202,11 +2243,27 @@ const RENDER_SYSTEM = {
 
         if (showAttackRange) {
           for (const a of attacks) attackSet.add(a.id);
-          // 攻擊半徑底色（淡紅）：先舖在所有距離 <= 射程的格
-          for (const tile of MAP_SYSTEM.allTiles()) {
-            const d = HEX_GRID.distance(selectedUnit, tile);
-            if (d <= def.range) {
-              this._drawTileOverlay(tile.col, tile.row, `rgba(255, 92, 70, ${0.10 + 0.04 * pulse})`, null, 0, 2.4);
+          const canGround = def.targets.includes('ground');
+          const canAir = def.targets.includes('air');
+          const groundRange = canGround ? def.range : null;
+          const airRange = canAir ? def.airRange : null;
+          const sameRange = canGround && canAir && groundRange === airRange;
+          // 對地攻擊半徑底色（淡紅）：使用對地射程
+          if (canGround) {
+            for (const tile of MAP_SYSTEM.allTiles()) {
+              const d = HEX_GRID.distance(selectedUnit, tile);
+              if (d <= groundRange) {
+                this._drawTileOverlay(tile.col, tile.row, `rgba(255, 92, 70, ${0.10 + 0.04 * pulse})`, null, 0, 2.4);
+              }
+            }
+          }
+          // 對空攻擊半徑底色（淡橙）：使用對空射程；若與對地射程相同則共用底色
+          if (canAir && !sameRange) {
+            for (const tile of MAP_SYSTEM.allTiles()) {
+              const d = HEX_GRID.distance(selectedUnit, tile);
+              if (d <= airRange) {
+                this._drawTileOverlay(tile.col, tile.row, `rgba(255, 176, 70, ${0.13 + 0.04 * pulse})`, null, 0, 2.4);
+              }
             }
           }
         }
@@ -2217,12 +2274,22 @@ const RENDER_SYSTEM = {
           }
         }
         if (showAttackRange) {
+          const canGround = def.targets.includes('ground');
+          const canAir = def.targets.includes('air');
+          const groundRange = canGround ? def.range : null;
+          const airRange = canAir ? def.airRange : null;
+          const sameRange = canGround && canAir && groundRange === airRange;
           // 實際可攻擊敵人所在的格：更強的紅色 + 目標紅圈
           for (const a of attacks) {
             this._drawTileOverlay(a.col, a.row, `rgba(231, 76, 60, ${0.26 + 0.10 * pulse})`, CONFIG.COLORS.attackStroke, 2.6, 2);
           }
-          // 攻擊半徑外圍紅線：疊在移動範圍之上，確保兩個半徑同時清楚可見
-          this._drawAttackRangeBoundary(selectedUnit, def.range, pulse);
+          // 攻擊半徑外圍線：對地紅實線、對空橙色虛線（相同射程時共用紅實線）
+          if (canGround) {
+            this._drawAttackRangeBoundary(selectedUnit, groundRange, `rgba(255, 106, 86, ${0.78 + 0.20 * pulse})`, []);
+          }
+          if (canAir && !sameRange) {
+            this._drawAttackRangeBoundary(selectedUnit, airRange, `rgba(255, 178, 74, ${0.86 + 0.12 * pulse})`, [8, 5]);
+          }
         }
       } else if (selectedUnit && battle.side === 'red') {
         attackSet = new Set();
@@ -2457,6 +2524,8 @@ const UI_SYSTEM = {
   buildPurchaseCards() {
     this.el['purchase-grid'].innerHTML = UNIT_ORDER.map(type => {
       const def = UNIT_TYPES[type];
+      const canGround = def.targets.includes('ground');
+      const canAir = def.targets.includes('air');
       return `<article class="unit-card" data-type="${type}">
         <div class="unit-card-head">
           <span class="token-icon" aria-hidden="true">${def.short}</span>
@@ -2465,9 +2534,11 @@ const UI_SYSTEM = {
         </div>
         <div class="stats-mini">
           <div><span>HP</span><b data-hp="${type}">${UNIT_SYSTEM.getMaxHp(type, GAME_STATE.hpMultiplier)}</b></div>
-          <div><span>攻擊</span><b>${def.attack}</b></div>
+          <div><span>對地攻擊</span><b>${canGround ? def.attack : '—'}</b></div>
+          <div><span>對空攻擊</span><b>${canAir ? def.airAttack : '—'}</b></div>
           <div><span>移動</span><b>${def.move}</b></div>
-          <div><span>射程</span><b>${def.range}</b></div>
+          <div><span>對地射程</span><b>${canGround ? def.range : '—'}</b></div>
+          <div><span>對空射程</span><b>${canAir ? def.airRange : '—'}</b></div>
         </div>
         <p class="card-desc">${def.desc}</p>
         <div class="qty-row">
@@ -2498,14 +2569,18 @@ const UI_SYSTEM = {
 
     const unitRows = UNIT_ORDER.map(type => {
       const d = UNIT_TYPES[type];
-      const airAtk = typeof d.airAttack === 'number' ? d.airAttack : (d.targets.includes('air') ? d.attack : '—');
-      const targetText = d.targets.includes('ground') && d.targets.includes('air')
+      const canGround = d.targets.includes('ground');
+      const canAir = d.targets.includes('air');
+      const targetText = canGround && canAir
         ? '地面、空中'
-        : (d.targets.includes('ground') ? '地面單位' : '空中單位');
+        : (canGround ? '地面單位' : '空中單位');
       const effectiveHp = UNIT_SYSTEM.getMaxHp(type, GAME_SETTINGS.hpMultiplier);
       return `<tr>
         <td class="left"><b>${d.name}</b></td>
-        <td>${d.cost}</td><td>${effectiveHp}</td><td>${d.attack}</td><td>${airAtk}</td><td>${d.move}</td><td>${d.range}</td>
+        <td>${d.cost}</td><td>${effectiveHp}</td>
+        <td>${canGround ? d.attack : '—'}</td><td>${canAir ? d.airAttack : '—'}</td>
+        <td>${d.move}</td>
+        <td>${canGround ? d.range : '—'}</td><td>${canAir ? d.airRange : '—'}</td>
         <td>${d.layer === 'air' ? '空中' : '地面'}</td>
         <td>${targetText}</td>
       </tr>`;
@@ -2541,11 +2616,12 @@ const UI_SYSTEM = {
         <li>地面單位不能穿越或停留於其他地面單位所在格；戰機可飛越地形、地面部隊及敵軍，但不可停留於任何已被佔用的格子（每格只可容納 1 個單位）。</li>
         <li>第一版攻擊 100% 命中、無視線遮擋、無最小射程；只要目標在射程內、符合攻擊類型且有足夠 AP 即可攻擊。</li>
         <li>傷害公式：<b>基礎攻擊力 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7（受到傷害 -30%）；其他地形及單位沒有地形防禦加成。戰機不受地形防禦加成影響。</li>
-        <li><b>步兵</b>可攻擊地面及空中單位，對空攻擊力為 <b>${UNIT_TYPES.infantry.airAttack}</b>（低於防空車的 ${UNIT_TYPES.antiAir.attack}）。<b>坦克／大炮</b>只能攻擊地面單位。<b>戰機</b>可攻擊地面單位及敵方戰機。<b>防空車</b>只能攻擊戰機。</li>
+        <li><b>所有兵種都可以攻擊敵方戰機</b>（每次對空攻擊消耗 1 AP，攻擊次數限制與對地攻擊共用）。對空基礎傷害：步兵 ${UNIT_TYPES.infantry.airAttack}、坦克 ${UNIT_TYPES.tank.airAttack}、大炮 ${UNIT_TYPES.artillery.airAttack}、戰機 ${UNIT_TYPES.aircraft.airAttack}、防空車 ${UNIT_TYPES.antiAir.airAttack}。對空射程：步兵 ${UNIT_TYPES.infantry.airRange}、坦克 ${UNIT_TYPES.tank.airRange}、大炮 ${UNIT_TYPES.artillery.airRange}、戰機 ${UNIT_TYPES.aircraft.airRange}、防空車 ${UNIT_TYPES.antiAir.airRange}。</li>
+        <li>對地攻擊力：步兵 ${UNIT_TYPES.infantry.attack}（射程 ${UNIT_TYPES.infantry.range}）、坦克 ${UNIT_TYPES.tank.attack}（射程 ${UNIT_TYPES.tank.range}）、大炮 ${UNIT_TYPES.artillery.attack}（射程 ${UNIT_TYPES.artillery.range}）、戰機 ${UNIT_TYPES.aircraft.attack}（射程 ${UNIT_TYPES.aircraft.range}）；防空車不能攻擊地面單位。對空攻擊不受地形減傷影響。</li>
       </ul>
       <h3>兵種數值（HP 已按目前 HP 倍率 ×${s.hpMultiplier} 計算）</h3>
       <div class="table-wrap"><table>
-        <thead><tr><th class="left">兵種</th><th>價格</th><th>HP</th><th>攻擊<br>（地面）</th><th>對空<br>攻擊</th><th>移動</th><th>射程</th><th>層級</th><th>可攻擊目標</th></tr></thead>
+        <thead><tr><th class="left">兵種</th><th>價格</th><th>HP</th><th>對地<br>攻擊</th><th>對空<br>攻擊</th><th>移動</th><th>對地<br>射程</th><th>對空<br>射程</th><th>層級</th><th>可攻擊目標</th></tr></thead>
         <tbody>${unitRows}</tbody>
       </table></div>
       <h3>地形通行與防禦（只保留 4 種地形）</h3>
@@ -2558,7 +2634,7 @@ const UI_SYSTEM = {
       <ul>
         <li><b>滑鼠：</b>點擊選擇單位／目標格；按住拖動地圖；滾輪縮放；右上角按鈕可放大、縮小、重設畫面；左上角「重新開始」可隨時重開新一局。</li>
         <li><b>手機／平板：</b>點擊選擇單位與目標格；單指拖動地圖；雙指縮放；拖動或縮放不會誤觸移動。</li>
-        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）及<b>攻擊半徑</b>（淡紅色範圍）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應半徑。</li>
+        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍。</li>
         <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、攻擊半徑淡紅色、可攻擊目標紅色標記、已選擇單位黃色邊框。地形顏色：平原淺綠、森林深綠、河流鮮藍、橋樑橙棕。</li>
       </ul>
       <h3>AI 行動原則</h3>
@@ -2693,8 +2769,8 @@ const UI_SYSTEM = {
       const battle = GAME_STATE.battle;
       if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running) return;
       battle.mode = battle.mode === 'attack' ? 'both' : 'attack';
-      if (battle.mode === 'attack') this.setMessage('battle', '攻擊半徑模式：淡紅色範圍為射程；點擊紅色標記的敵軍攻擊（消耗 1 AP）。', 'info');
-      else this.setMessage('battle', '已顯示移動半徑及攻擊半徑。', 'info');
+      if (battle.mode === 'attack') this.setMessage('battle', '攻擊範圍模式：淡紅色＝對地攻擊半徑（紅實線），橙色虛線＝對空攻擊半徑；點擊紅色標記的敵軍攻擊（消耗 1 AP）。', 'info');
+      else this.setMessage('battle', '已顯示移動半徑及對地／對空攻擊範圍。', 'info');
       this.update();
     });
     el['btn-end-turn'].addEventListener('click', () => GAME_CONTROLLER.onPlayerEndTurn());
@@ -2995,10 +3071,15 @@ const UI_SYSTEM = {
       const isSelected = battle.selectedUnitId === infoUnit.id;
       const pct = Math.round((infoUnit.hp / infoUnit.maxHp) * 100);
       const hpClass = pct > 50 ? '' : (pct > 25 ? ' mid' : ' low');
-      const targetText = def.targets.includes('ground') && def.targets.includes('air')
+      const canGround = def.targets.includes('ground');
+      const canAir = def.targets.includes('air');
+      const groundAtk = canGround ? def.attack : '—';
+      const airAtk = canAir ? def.airAttack : '—';
+      const groundRange = canGround ? def.range : '—';
+      const airRange = canAir ? def.airRange : '—';
+      const targetText = canGround && canAir
         ? '地面及空中'
-        : (def.targets.includes('ground') ? '地面單位' : '空中單位');
-      const airAttackText = typeof def.airAttack === 'number' ? `（對空攻擊 ${def.airAttack}）` : '';
+        : (canGround ? '地面單位' : '空中單位');
       const layerText = infoUnit.layer === 'air' ? '空中層' : '地面層';
       let statusText = '';
       if (isOwn) {
@@ -3026,12 +3107,12 @@ const UI_SYSTEM = {
             <span>HP ${infoUnit.hp} / ${infoUnit.maxHp}</span>
           </div>
           <div class="stat-grid">
-            <div><span>攻擊</span><b>${def.attack}</b></div>
-            <div><span>移動</span><b>${def.move}</b></div>
-            <div><span>射程</span><b>${def.range}</b></div>
-            <div><span>層級</span><b>${infoUnit.layer === 'air' ? '空中' : '地面'}</b></div>
+            <div><span>對地攻擊</span><b>${groundAtk}</b></div>
+            <div><span>對空攻擊</span><b>${airAtk}</b></div>
+            <div><span>對地射程</span><b>${groundRange}</b></div>
+            <div><span>對空射程</span><b>${airRange}</b></div>
           </div>
-          <div class="unit-meta">可攻擊目標：${targetText}${airAttackText} ・ 移動半徑 ${def.move}・攻擊半徑 ${def.range}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
+          <div class="unit-meta">層級：${infoUnit.layer === 'air' ? '空中' : '地面'}・移動半徑 ${def.move}・可攻擊目標：${targetText}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
         </div>
       `;
     }
@@ -3319,7 +3400,7 @@ const GAME_CONTROLLER = {
         if (battle.ap < 1) {
           reason = 'AP 已用完，回合即將自動結束…';
         } else if (!UNIT_TYPES[selected.type].targets.includes(enemy.layer)) {
-          reason = selected.type === 'antiAir' ? '防空車只能攻擊戰機，不能攻擊地面單位。' : '此兵種不能攻擊戰機。';
+          reason = selected.type === 'antiAir' ? '防空車只能攻擊戰機，不能攻擊地面單位。' : `${UNIT_TYPES[selected.type].name}無法攻擊該目標。`;
         } else {
           reason = COMBAT_SYSTEM.getAttackReason(selected, enemy) || '目前無法攻擊該目標。';
         }
