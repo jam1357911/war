@@ -436,7 +436,7 @@
       <!-- Deployment Panel -->
       <div id="panel-deploy" class="panel hidden">
         <h2>部隊部署</h2>
-        <p class="hint">紅軍部署區為地圖最下方 3 排。選擇待部署部隊，再點擊綠色高亮格放置；每格只可容納 1 個單位（地面與空中不可同格）。</p>
+        <p id="deploy-zone-hint" class="hint">紅軍部署區已加大至地圖最下方約 4.5 排（比原本 3 排增加約 50%）。選擇待部署部隊，再點擊綠色高亮格放置；每格只可容納 1 個單位（地面與空中不可同格）。</p>
         <div class="subhead">尚未部署 <span id="deploy-pending-count">0</span></div>
         <div id="deploy-pending-list" class="unit-list"></div>
         <div class="subhead">已部署 <span id="deploy-placed-count">0</span></div>
@@ -475,7 +475,7 @@
           <summary>地形圖例與顏色提示</summary>
           <div id="legend-grid" class="legend-grid"></div>
           <div class="legend-notes">
-            紅軍＝玩家（最下方 3 排部署）；藍軍＝AI（最上方 3 排部署）。<br>
+            紅軍＝玩家（最下方部署區）；藍軍＝AI（最上方部署區）。<br>
             綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
             每格只可容納 1 個單位（地面與空中不可同格）。所有兵種均可攻擊敵方戰機，對空攻擊不受地形減傷影響。<br>
             攻擊路線上有其他敵軍時，只能攻擊路線上的第一個敵人，後方敵人會被阻擋（己方單位不阻擋）。<br>
@@ -494,7 +494,7 @@
         <button type="button" id="btn-settings-close" class="modal-close" aria-label="關閉遊戲設定">✕</button>
       </div>
       <div class="settings-body">
-        <p class="hint">設定會套用於下一局遊戲（主選單設定）。地圖為六角形直向長方形戰場，紅軍部署於最下方 3 排，藍軍部署於最上方 3 排；每格只可容納 1 個單位。</p>
+        <p class="hint">設定會套用於下一局遊戲（主選單設定）。地圖為六角形直向長方形戰場，紅軍部署於最下方部署區，藍軍部署於最上方部署區；每格只可容納 1 個單位。</p>
         <label class="setting-row" for="setting-cols">
           <span><b>地圖闊度（欄數）</b><small>單數，7–15 欄（預設 9）</small></span>
           <input type="number" id="setting-cols" min="7" max="15" step="2" value="9" inputmode="numeric">
@@ -564,7 +564,8 @@ const CONFIG = {
   START_CREDITS: 1000,
   AP_PER_TURN: 2,
   MAX_MOVES_PER_UNIT: 1,
-  DEPLOY_ROWS: 3, // 紅軍最下方 3 排、藍軍最上方 3 排
+  DEPLOY_ROWS: 4, // 全寬部署排數
+  DEPLOY_DEPTH: 4.5, // 部署區深度：原本 3 排 + 50% = 4.5 排（4 排全寬 + 第 5 排一半格）
 
   DEFAULT_SETTINGS: {
     mapCols: 9,
@@ -614,7 +615,7 @@ const UNIT_TYPES = {
   },
   tank: {
     name: '坦克', en: 'Tank', short: '坦',
-    cost: 250, hp: 250,
+    cost: 250, hp: 300,
     attack: 100, range: 3,
     airAttack: 20, airRange: 3,
     move: 4,
@@ -625,12 +626,12 @@ const UNIT_TYPES = {
   artillery: {
     name: '大炮', en: 'Artillery', short: '炮',
     cost: 200, hp: 120,
-    attack: 90, range: 10,
+    attack: 90, range: 7,
     airAttack: 15, airRange: 3,
     move: 1,
     layer: 'ground', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: true,
-    desc: '超遠距離對地攻擊 90（射程 10）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。'
+    desc: '遠距離對地攻擊 90（射程 7）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。'
   },
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
@@ -853,7 +854,7 @@ const MAP_SYSTEM = (() => {
       [1, 0, 0, 0, 1],
       [0, 0, 1, 0, 0]
     ];
-    const deployRows = CONFIG.DEPLOY_ROWS;
+    const deployRows = 3; // 森林分佈沿用原本由第 4 排開始，地圖外觀保持不變
     for (let r = deployRows; r <= riverRow - 1; r++) {
       const j = r - deployRows;
       for (let c = 0; c <= Math.floor((cols - 1) / 2); c++) {
@@ -903,12 +904,40 @@ const MAP_SYSTEM = (() => {
   }
   function allTiles() { return tiles; }
   function getLayout() { return layout.slice(); }
+  // 部署區深度：預設 4.5 排（原本 3 排 + 50%）；小地圖會自動上限至半張地圖，避免雙方重疊
+  function getDeployLayout() {
+    const depth = Math.min(CONFIG.DEPLOY_DEPTH, (ROWS - 1) / 2);
+    const fullRows = Math.floor(depth);
+    const hasPartial = (depth - fullRows) >= 0.5 - 1e-9;
+    return { depth, fullRows, hasPartial };
+  }
+  function getDeployDepth() {
+    return getDeployLayout().depth;
+  }
   function inDeployZone(side, col, row) {
     if (!inBounds(col, row)) return false;
-    return side === 'red' ? row >= ROWS - CONFIG.DEPLOY_ROWS : row < CONFIG.DEPLOY_ROWS;
+    const { fullRows, hasPartial } = getDeployLayout();
+    const partialCol = (col % 2 === 0); // 第 5 排只有一半格（偶數欄），令總面積約 +50%
+    if (side === 'red') {
+      if (row >= ROWS - fullRows) return true;
+      if (hasPartial && row === ROWS - 1 - fullRows) return partialCol;
+      return false;
+    }
+    if (row < fullRows) return true;
+    if (hasPartial && row === fullRows) return partialCol;
+    return false;
+  }
+  function getDeployFrontRow(side) {
+    const { fullRows, hasPartial } = getDeployLayout();
+    if (side === 'blue') return hasPartial ? fullRows : fullRows - 1;
+    return hasPartial ? ROWS - 1 - fullRows : ROWS - fullRows;
   }
   function getDeployZoneTileCount() {
-    return COLS * CONFIG.DEPLOY_ROWS;
+    let count = 0;
+    for (const t of tiles) {
+      if (inDeployZone('red', t.col, t.row)) count++;
+    }
+    return count;
   }
 
   build(CONFIG.MAP_COLS, CONFIG.MAP_ROWS);
@@ -918,7 +947,8 @@ const MAP_SYSTEM = (() => {
     get ROWS() { return ROWS; },
     get riverRow() { return riverRow; },
     get bridgeCols() { return bridgeCols.slice(); },
-    build, inBounds, tileIndex, getTile, getTerrain, allTiles, getLayout, inDeployZone, getDeployZoneTileCount
+    build, inBounds, tileIndex, getTile, getTerrain, allTiles, getLayout, inDeployZone, getDeployZoneTileCount,
+    getDeployDepth, getDeployFrontRow
   };
 })();
 
@@ -1321,7 +1351,7 @@ const DEPLOYMENT_SYSTEM = {
   _scoreAITile(type, col, row) {
     const center = (MAP_SYSTEM.COLS - 1) / 2;
     const fromCenter = Math.abs(col - center);
-    const frontRow = CONFIG.DEPLOY_ROWS - 1;
+    const frontRow = MAP_SYSTEM.getDeployFrontRow('blue');
     const terrainId = MAP_SYSTEM.getTile(col, row).terrain;
     let score = 0;
     if (type === 'infantry') {
@@ -1338,7 +1368,7 @@ const DEPLOYMENT_SYSTEM = {
       score -= Math.abs(row - frontRow) * 4;
       score -= fromCenter * 1.5;
     } else if (type === 'artillery') {
-      score -= Math.abs(row - (CONFIG.DEPLOY_ROWS - 2)) * 3;
+      score -= Math.abs(row - (frontRow - 1)) * 3;
       score -= fromCenter * 2.5;
     }
     return score;
@@ -2273,10 +2303,10 @@ const RENDER_SYSTEM = {
 
     if (phase === 'UNIT_DEPLOYMENT') {
       const pending = GAME_STATE.deploySelectedPid != null ? DEPLOYMENT_SYSTEM.getPendingItem(GAME_STATE.deploySelectedPid) : null;
-      // 紅軍部署區（最下方 3 排）淡色提示
-      for (let row = MAP_SYSTEM.ROWS - CONFIG.DEPLOY_ROWS; row < MAP_SYSTEM.ROWS; row++) {
-        for (let col = 0; col < MAP_SYSTEM.COLS; col++) {
-          this._drawTileOverlay(col, row, 'rgba(255, 214, 102, 0.10)', 'rgba(255, 214, 102, 0.24)', 1, 2.4);
+      // 紅軍部署區淡色提示（已加大至約 4.5 排，比原本增加 50%）
+      for (const tile of MAP_SYSTEM.allTiles()) {
+        if (MAP_SYSTEM.inDeployZone('red', tile.col, tile.row)) {
+          this._drawTileOverlay(tile.col, tile.row, 'rgba(255, 214, 102, 0.10)', 'rgba(255, 214, 102, 0.24)', 1, 2.4);
         }
       }
       if (pending) {
@@ -2551,7 +2581,7 @@ const UI_SYSTEM = {
       'purchase-grid', 'purchase-msg', 'purchase-credits', 'purchase-total', 'purchase-sub', 'purchase-capacity',
       'btn-purchase-back', 'btn-purchase-next',
       'game-canvas', 'canvas-container', 'btn-board-restart', 'btn-zoom-in', 'btn-zoom-out', 'btn-fit-map',
-      'side-panel', 'panel-deploy', 'panel-battle',
+      'side-panel', 'panel-deploy', 'panel-battle', 'deploy-zone-hint',
       'deploy-pending-count', 'deploy-placed-count', 'deploy-pending-list', 'deploy-placed-list',
       'btn-clear-deploy', 'btn-start-battle', 'deploy-msg',
       'hud-turn', 'hud-side', 'hud-ap', 'hud-ap-text', 'hud-counts', 'unit-info',
@@ -2646,6 +2676,9 @@ const UI_SYSTEM = {
     }).join('');
 
     const s = GAME_SETTINGS;
+    const deployDepth = MAP_SYSTEM.getDeployDepth();
+    const deployDepthText = Number.isInteger(deployDepth) ? String(deployDepth) : deployDepth.toFixed(1);
+    const deployCap = MAP_SYSTEM.getDeployZoneTileCount();
     this.el['help-content'].innerHTML = `
       <h3>遊戲目標與流程</h3>
       <p>主選單 → 購買部隊 → 部署部隊 → 戰鬥 → 遊戲結束。消滅敵方所有單位即可勝利；己方單位全數被消滅則失敗。</p>
@@ -2653,8 +2686,8 @@ const UI_SYSTEM = {
       <h3>購買與部署</h3>
       <ul>
         <li>每方初始 <b>${s.credits} Credits</b>（可在設定調整）；玩家可自由購買，同一兵種可購買多個；可移除已購買部隊退回 Credits；必須至少購買 1 個單位；未使用 Credits 不會帶入戰鬥，開戰後不能購買或獲得增援。購買價格不變。</li>
-        <li>地圖為直向長方形六角形戰場，河流橫跨中央並設有 3 座橋樑。紅軍（玩家）部署區為最下方 ${CONFIG.DEPLOY_ROWS} 排，藍軍（AI）為最上方 ${CONFIG.DEPLOY_ROWS} 排；部署位置必須符合兵種地形限制。</li>
-        <li><b>每個格子只可容納 1 個單位（地面與空中不可同格）</b>；部署區最多容納「欄數 × ${CONFIG.DEPLOY_ROWS}」個單位。AI 使用相同 Credits 及自動合法部署。</li>
+        <li>地圖為直向長方形六角形戰場，河流橫跨中央並設有 3 座橋樑。紅軍（玩家）部署區為最下方約 ${deployDepthText} 排（原本 3 排 + 50%，全寬 4 排＋第 5 排一半格），藍軍（AI）為最上方同樣範圍；部署位置必須符合兵種地形限制。</li>
+        <li><b>每個格子只可容納 1 個單位（地面與空中不可同格）</b>；目前部署區最多容納 ${deployCap} 個單位（每方）。AI 使用相同 Credits 及自動合法部署。</li>
       </ul>
       <h3>單位 HP 倍率</h3>
       <ul>
@@ -3053,6 +3086,15 @@ const UI_SYSTEM = {
     const el = this.el;
     el['panel-deploy'].classList.remove('hidden');
     el['panel-battle'].classList.add('hidden');
+
+    if (el['deploy-zone-hint']) {
+      const depth = MAP_SYSTEM.getDeployDepth();
+      const depthText = Number.isInteger(depth) ? String(depth) : depth.toFixed(1);
+      const cap = MAP_SYSTEM.getDeployZoneTileCount();
+      const oldCap = MAP_SYSTEM.COLS * 3;
+      const pct = Math.round((cap / oldCap - 1) * 100);
+      el['deploy-zone-hint'].textContent = `紅軍部署區已加大至地圖最下方 ${depthText} 排（共 ${cap} 格，比原本 3 排增加約 ${pct}%）。選擇待部署部隊，再點擊綠色高亮格放置；每格只可容納 1 個單位（地面與空中不可同格）。`;
+    }
 
     el['deploy-pending-count'].textContent = String(GAME_STATE.deployPool.length);
     const redPlaced = GAME_STATE.units.filter(u => u.side === 'red');
