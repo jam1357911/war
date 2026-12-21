@@ -478,6 +478,7 @@
             紅軍＝玩家（最下方 3 排部署）；藍軍＝AI（最上方 3 排部署）。<br>
             綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
             每格只可容納 1 個單位（地面與空中不可同格）。所有兵種均可攻擊敵方戰機，對空攻擊不受地形減傷影響。<br>
+            攻擊路線上有其他敵軍時，只能攻擊路線上的第一個敵人，後方敵人會被阻擋（己方單位不阻擋）。<br>
             行動點（AP）用完後會自動結束回合。
           </div>
         </details>
@@ -987,8 +988,44 @@ const HEX_GRID = (() => {
     }
     return pts;
   }
+  function cubeRound(cx, cy, cz) {
+    let rx = Math.round(cx), ry = Math.round(cy), rz = Math.round(cz);
+    const dx = Math.abs(rx - cx), dy = Math.abs(ry - cy), dz = Math.abs(rz - cz);
+    if (dx > dy && dx > dz) rx = -ry - rz;
+    else if (dy > dz) ry = -rx - rz;
+    else rz = -rx - ry;
+    return { x: rx, y: ry, z: rz };
+  }
+  // 六角格直線：回傳由 a 到 b 的直線攻擊路線所經過的格（包含起點及終點，順序由 a 往 b）
+  function lineTiles(a, b) {
+    const d = distance(a, b);
+    if (d === 0) return [{ col: a.col, row: a.row }];
+    const A = toAxial(a.col, a.row);
+    const B = toAxial(b.col, b.row);
+    const ax = A.q, ay = -A.q - A.r, az = A.r;
+    const bx = B.q, by = -B.q - B.r, bz = B.r;
+    const eps = 1e-6; // 避免直線剛好穿過六角格角落時出現不確定結果
+    const result = [];
+    let lastKey = null;
+    for (let i = 0; i <= d; i++) {
+      const t = i / d;
+      const isEnd = (i === 0 || i === d);
+      const cx = ax + (bx - ax) * t + (isEnd ? 0 : eps);
+      const cy = ay + (by - ay) * t + (isEnd ? 0 : 2 * eps);
+      const cz = az + (bz - az) * t - (isEnd ? 0 : 3 * eps);
+      const r = cubeRound(cx, cy, cz);
+      const p = fromAxial(r.x, r.z);
+      const col = p.col + 0, row = p.row + 0; // 正規化 -0
+      const key = col + ',' + row;
+      if (key !== lastKey) {
+        result.push({ col, row });
+        lastKey = key;
+      }
+    }
+    return result;
+  }
 
-  return { SQRT3, AXIAL_DIRS, toAxial, fromAxial, neighbors, distance, distanceCols, tileToWorld, worldToTile, hexCorners };
+  return { SQRT3, AXIAL_DIRS, toAxial, fromAxial, neighbors, distance, distanceCols, tileToWorld, worldToTile, hexCorners, lineTiles };
 })();
 
 /* =========================================================================
@@ -1467,7 +1504,26 @@ const COMBAT_SYSTEM = {
     const range = this.getRangeForTarget(attacker.type, target.layer);
     if (range == null) return `${def.name}無法攻擊該目標。`;
     if (HEX_GRID.distance(attacker, target) > range) return '目標不在射程內。';
+    if (this.getBlockingEnemy(attacker, target)) return '攻擊路線被前方敵軍阻擋，只能攻擊路線上的第一個敵人。';
     return null;
+  },
+  // 攻擊路線阻擋：由起點往目標的直線格中，第一個（最接近攻擊者）的敵軍
+  getBlockingEnemyOnLine(fromCol, fromRow, targetCol, targetRow, attackerSide) {
+    const line = HEX_GRID.lineTiles({ col: fromCol, row: fromRow }, { col: targetCol, row: targetRow });
+    for (const p of line) {
+      if ((p.col === fromCol && p.row === fromRow) || (p.col === targetCol && p.row === targetRow)) continue;
+      const u = UNIT_SYSTEM.getUnitAt(p.col, p.row);
+      if (u && u.side !== attackerSide && u.hp > 0) return u;
+    }
+    return null;
+  },
+  getBlockingEnemy(attacker, target) {
+    if (!attacker || !target) return null;
+    return this.getBlockingEnemyOnLine(attacker.col, attacker.row, target.col, target.row, attacker.side);
+  },
+  // 攻擊路線上的第一個敵人是否為指定目標（供 UI / 測試判斷）
+  isFirstEnemyOnLine(attacker, target) {
+    return this.getBlockingEnemy(attacker, target) === null;
   },
   getValidAttacks(attacker) {
     if (!attacker || attacker.hp <= 0) return [];
@@ -1580,6 +1636,7 @@ const AI_SYSTEM = {
     return targetInfos.some(info => {
       const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, info.target.layer);
       if (range == null) return false;
+      if (COMBAT_SYSTEM.getBlockingEnemyOnLine(col, row, info.target.col, info.target.row, unit.side)) return false;
       return HEX_GRID.distanceCols(col, row, info.target.col, info.target.row) <= range;
     });
   },
@@ -1592,6 +1649,8 @@ const AI_SYSTEM = {
       const tdef = UNIT_TYPES[t.type];
       const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, t.layer);
       if (range == null) continue;
+      // 攻擊路線被前方敵軍阻擋的目標不視為可攻擊目標
+      if (COMBAT_SYSTEM.getBlockingEnemyOnLine(col, row, t.col, t.row, unit.side)) continue;
       const hexDist = HEX_GRID.distanceCols(col, row, t.col, t.row);
       const pathDistRaw = info.field[tileId];
       const pathDist = pathDistRaw < 0 ? 999 : pathDistRaw;
@@ -2614,7 +2673,8 @@ const UI_SYSTEM = {
       <h3>移動與攻擊規則</h3>
       <ul>
         <li>地面單位不能穿越或停留於其他地面單位所在格；戰機可飛越地形、地面部隊及敵軍，但不可停留於任何已被佔用的格子（每格只可容納 1 個單位）。</li>
-        <li>第一版攻擊 100% 命中、無視線遮擋、無最小射程；只要目標在射程內、符合攻擊類型且有足夠 AP 即可攻擊。</li>
+        <li>第一版攻擊 100% 命中、無最小射程；只要目標在射程內、符合攻擊類型且有足夠 AP 即可攻擊。所有攻擊（對地及對空）均受攻擊路線阻擋規則限制。</li>
+        <li><b>攻擊路線阻擋：</b>由攻擊者往目標的六角格直線上，若中間有其他敵軍，攻擊只能命中該路線上的<b>第一個敵人</b>，後方敵人會被前方敵軍阻擋；己方單位不會阻擋攻擊路線。前方的敵人被消滅後，後方敵人才會成為可攻擊目標。AI 亦使用相同規則。</li>
         <li>傷害公式：<b>基礎攻擊力 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7（受到傷害 -30%）；其他地形及單位沒有地形防禦加成。戰機不受地形防禦加成影響。</li>
         <li><b>所有兵種都可以攻擊敵方戰機</b>（每次對空攻擊消耗 1 AP，攻擊次數限制與對地攻擊共用）。對空基礎傷害：步兵 ${UNIT_TYPES.infantry.airAttack}、坦克 ${UNIT_TYPES.tank.airAttack}、大炮 ${UNIT_TYPES.artillery.airAttack}、戰機 ${UNIT_TYPES.aircraft.airAttack}、防空車 ${UNIT_TYPES.antiAir.airAttack}。對空射程：步兵 ${UNIT_TYPES.infantry.airRange}、坦克 ${UNIT_TYPES.tank.airRange}、大炮 ${UNIT_TYPES.artillery.airRange}、戰機 ${UNIT_TYPES.aircraft.airRange}、防空車 ${UNIT_TYPES.antiAir.airRange}。</li>
         <li>對地攻擊力：步兵 ${UNIT_TYPES.infantry.attack}（射程 ${UNIT_TYPES.infantry.range}）、坦克 ${UNIT_TYPES.tank.attack}（射程 ${UNIT_TYPES.tank.range}）、大炮 ${UNIT_TYPES.artillery.attack}（射程 ${UNIT_TYPES.artillery.range}）、戰機 ${UNIT_TYPES.aircraft.attack}（射程 ${UNIT_TYPES.aircraft.range}）；防空車不能攻擊地面單位。對空攻擊不受地形減傷影響。</li>
