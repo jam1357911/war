@@ -203,6 +203,30 @@
     cursor:pointer; touch-action:manipulation; box-shadow:0 3px 10px rgba(0,0,0,.35);
   }
   #map-controls button:hover{ background:rgba(30,46,62,.95); }
+  #btn-board-restart{
+    position:absolute; top:10px; left:10px; z-index:5;
+    min-height:40px; padding:8px 13px; border-radius:9px;
+    border:1px solid #5b3b38; background:rgba(45, 25, 25, .88); color:#ffd7d2;
+    font-size:13px; font-weight:800; cursor:pointer; touch-action:manipulation;
+    box-shadow:0 3px 10px rgba(0,0,0,.35); white-space:nowrap;
+  }
+  #btn-board-restart:hover{ background:rgba(78, 40, 38, .95); border-color:#a85a52; }
+
+  .settings-card{ width:min(540px,100%); }
+  .settings-body{ display:flex; flex-direction:column; gap:11px; }
+  .setting-row{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    background:#0f1922; border:1px solid #2a3d4e; border-radius:10px; padding:10px 12px;
+  }
+  .setting-row > span{ display:flex; flex-direction:column; gap:2px; min-width:0; }
+  .setting-row b{ font-size:14px; color:#e9f2f9; }
+  .setting-row small{ font-size:11.5px; color:#8fa4b6; line-height:1.4; }
+  .setting-row input{
+    width:96px; flex:0 0 auto; min-height:44px; padding:6px 8px; text-align:center;
+    border-radius:8px; border:1px solid #3a5268; background:#182634; color:#eef6fc;
+    font-family:inherit; font-size:17px; font-weight:800; outline:none;
+  }
+  .setting-row input:focus{ border-color:var(--accent); box-shadow:0 0 0 2px rgba(242,184,75,.22); }
 
   #side-panel{
     width:372px; flex:0 0 372px; min-height:0; overflow-y:auto;
@@ -318,6 +342,7 @@
     .legend{ padding-top:7px; }
     #map-controls{ top:8px; right:8px; gap:5px; }
     #map-controls button{ width:38px; height:38px; font-size:18px; }
+    #btn-board-restart{ top:8px; left:8px; min-height:38px; padding:7px 11px; font-size:12.5px; }
   }
   @media (max-width: 520px){
     .purchase-wrap{ padding:14px 10px 20px; }
@@ -352,9 +377,10 @@
       <p class="menu-desc">運用有限 Credits 購置部隊，部署於六角形戰場，善用地形與兵種配合，在每回合 2 AP 的限制下消滅所有敵軍。</p>
       <div class="menu-actions">
         <button type="button" id="btn-menu-start" class="btn primary big">開始遊戲</button>
+        <button type="button" id="btn-menu-settings" class="btn secondary big">遊戲設定</button>
         <button type="button" id="btn-menu-help" class="btn secondary big">遊戲說明</button>
       </div>
-      <div class="menu-foot">15 × 15 六角形地圖 ・ 5 種兵種 ・ 玩家 VS AI</div>
+      <div id="menu-foot" class="menu-foot">9 × 13 直向六角形地圖 ・ 5 種兵種 ・ 玩家 VS AI</div>
     </div>
   </section>
 
@@ -365,7 +391,7 @@
         <div class="screen-head">
           <div>
             <h1>購買部隊</h1>
-            <div class="sub">使用 1,000 Credits 自由組合你的軍隊（至少購買 1 個單位）。</div>
+            <div id="purchase-sub" class="sub">使用 1000 Credits 自由組合你的軍隊（至少購買 1 個單位）。</div>
           </div>
           <div class="credits-pill">剩餘 Credits：<span id="purchase-credits">1000</span></div>
         </div>
@@ -377,6 +403,7 @@
       <div class="purchase-footer-inner">
         <div class="purchase-summary">
           <span>已購買部隊：<b id="purchase-total">0</b> 個</span>
+          <span id="purchase-capacity">部署區容量：地面 0 / 27・空中 0 / 27</span>
           <span>未使用的 Credits 不會帶入戰鬥</span>
         </div>
         <div class="purchase-actions">
@@ -391,6 +418,7 @@
   <section id="screen-board" class="screen hidden" aria-label="戰場">
     <div id="canvas-container">
       <canvas id="game-canvas" aria-label="六角形戰場地圖"></canvas>
+      <button type="button" id="btn-board-restart" title="重新開始遊戲" aria-label="重新開始遊戲">↻ 重新開始</button>
       <div id="map-controls" aria-label="地圖縮放控制">
         <button type="button" id="btn-zoom-in" title="放大" aria-label="放大地圖">＋</button>
         <button type="button" id="btn-zoom-out" title="縮小" aria-label="縮小地圖">－</button>
@@ -402,7 +430,7 @@
       <!-- Deployment Panel -->
       <div id="panel-deploy" class="panel hidden">
         <h2>部隊部署</h2>
-        <p class="hint">紅軍部署區為地圖最左側 3 列。選擇待部署部隊，再點擊綠色高亮格放置；每格可同時容納 1 個地面單位與 1 個空中單位。</p>
+        <p class="hint">紅軍部署區為地圖最下方 3 排。選擇待部署部隊，再點擊綠色高亮格放置；每格可同時容納 1 個地面單位與 1 個空中單位。</p>
         <div class="subhead">尚未部署 <span id="deploy-pending-count">0</span></div>
         <div id="deploy-pending-list" class="unit-list"></div>
         <div class="subhead">已部署 <span id="deploy-placed-count">0</span></div>
@@ -412,7 +440,7 @@
           <button type="button" id="btn-start-battle" class="btn primary">開始戰鬥</button>
         </div>
         <p id="deploy-msg" class="msg info" aria-live="polite"></p>
-        <p class="hint">提示：點擊地圖上已部署的單位，或點擊下方已部署清單中的單位，可將其撤下重新部署。</p>
+        <p class="hint">提示：點擊地圖上已部署的單位，或點擊下方已部署清單中的單位，可將其撤下重新部署。左上角「重新開始」可隨時重開新一局。</p>
       </div>
 
       <!-- Battle Panel -->
@@ -436,18 +464,49 @@
           <button type="button" id="btn-end-turn" class="btn primary">結束回合</button>
         </div>
         <p id="battle-msg" class="msg info" aria-live="polite"></p>
+        <p class="hint">選擇單位後：綠色格＝移動半徑（可到達格）；淡紅色範圍＝攻擊半徑；紅色標記＝可攻擊目標。左上角「重新開始」可隨時重開新一局。</p>
         <details id="panel-legend" class="legend">
           <summary>地形圖例與顏色提示</summary>
           <div id="legend-grid" class="legend-grid"></div>
           <div class="legend-notes">
-            紅軍＝玩家（左側 3 列部署）；藍軍＝AI（右側 3 列部署）。<br>
-            綠色格＝可移動；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
-            每格最多 1 個地面單位 ＋ 1 個空中單位。戰機不受地形限制與地形防禦加成影響。
+            紅軍＝玩家（最下方 3 排部署）；藍軍＝AI（最上方 3 排部署）。<br>
+            綠色格＝移動半徑（可到達格）；淡紅色＝攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
+            每格最多 1 個地面單位 ＋ 1 個空中單位。戰機不受地形通行限制與地形防禦加成影響，並可攻擊戰機。
           </div>
         </details>
       </div>
     </aside>
   </section>
+
+  <!-- ================= SETTINGS MODAL ================= -->
+  <div id="modal-settings" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="modal-card settings-card">
+      <div class="modal-head">
+        <h2 id="settings-title">遊戲設定</h2>
+        <button type="button" id="btn-settings-close" class="modal-close" aria-label="關閉遊戲設定">✕</button>
+      </div>
+      <div class="settings-body">
+        <p class="hint">設定會套用於下一局遊戲（主選單設定）。地圖為六角形直向長方形戰場，紅軍部署於最下方 3 排，藍軍部署於最上方 3 排。</p>
+        <label class="setting-row" for="setting-cols">
+          <span><b>地圖闊度（欄數）</b><small>單數，7–15 欄（預設 9）</small></span>
+          <input type="number" id="setting-cols" min="7" max="15" step="2" value="9" inputmode="numeric">
+        </label>
+        <label class="setting-row" for="setting-rows">
+          <span><b>地圖高度（排數）</b><small>單數，9–23 排（預設 13）</small></span>
+          <input type="number" id="setting-rows" min="9" max="23" step="2" value="13" inputmode="numeric">
+        </label>
+        <label class="setting-row" for="setting-credits">
+          <span><b>每局 Credits</b><small>雙方初始軍費，300–3000（預設 1000）</small></span>
+          <input type="number" id="setting-credits" min="300" max="3000" step="100" value="1000" inputmode="numeric">
+        </label>
+        <p id="settings-msg" class="msg info" aria-live="polite"></p>
+        <div class="btn-row">
+          <button type="button" id="btn-settings-reset" class="btn secondary">還原預設</button>
+          <button type="button" id="btn-settings-save" class="btn primary">儲存設定</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- ================= HELP MODAL ================= -->
   <div id="modal-help" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
@@ -480,46 +539,28 @@
    CONFIG —— 遊戲規則、數值及地圖設定（集中管理，方便調整）
    ========================================================================= */
 const CONFIG = {
-  MAP_COLS: 15,
-  MAP_ROWS: 15,
-  HEX_SIZE: 36,
+  // 預設為直向長方形地圖：9 欄 × 13 排（可在主選單「遊戲設定」調整）
+  MAP_COLS: 9,
+  MAP_ROWS: 13,
+  HEX_SIZE: 44, // 每格比舊版 36 大約 22%
   START_CREDITS: 1000,
   AP_PER_TURN: 2,
   MAX_MOVES_PER_UNIT: 1,
-  DEPLOY_COLS: 3,
+  DEPLOY_ROWS: 3, // 紅軍最下方 3 排、藍軍最上方 3 排
 
-  // 固定地圖：15 列 x 15 行（紅軍左側、藍軍右側，河流位於中央並有 3 座橋）
-  // P=平原 R=道路 F=森林 M=山地 C=城市 W=河流 B=橋樑 S=沼澤
-  MAP_LAYOUT: [
-    "FPRPFFSWSFFPRPF",
-    "PRRPFMSWSMFPRRP",
-    "PPRCRRRBRRRCRPP",
-    "SPRPFSSWSSFPRPS",
-    "PRRPFFSWSFFPRRP",
-    "PRPPMSSWSSMPPRP",
-    "PRPPPFSWSFPPPRP",
-    "CRRRCRRBRRCRRRC",
-    "PRPPPFSWSFPPPRP",
-    "PRPPMSSWSSMPPRP",
-    "PRRPFFSWSFFPRRP",
-    "PPRPFSSWSSFPRPP",
-    "PPRCRRRBRRRCRPP",
-    "MRRPFMMWMMFPRRM",
-    "PPRPFFMWMFFPRPP"
-  ],
+  DEFAULT_SETTINGS: {
+    mapCols: 9,
+    mapRows: 13,
+    credits: 1000
+  },
+  SETTINGS_LIMITS: {
+    colsMin: 7, colsMax: 15,
+    rowsMin: 9, rowsMax: 23,
+    creditsMin: 300, creditsMax: 3000, creditsStep: 100
+  },
 
-  // AI 固定購買組合（總價 1,000 Credits）
-  AI_PURCHASE: ['aircraft', 'artillery', 'antiAir', 'infantry', 'infantry', 'infantry'],
-
-  // AI 預設部署位置（如不合法會自動尋找後備合法位置）
-  AI_DEPLOYMENT: [
-    { type: 'aircraft', col: 14, row: 7 },
-    { type: 'artillery', col: 13, row: 7 },
-    { type: 'antiAir', col: 12, row: 8 },
-    { type: 'infantry', col: 12, row: 6 },
-    { type: 'infantry', col: 13, row: 6 },
-    { type: 'infantry', col: 12, row: 5 }
-  ],
+  // AI 購買循環（每循環總價 1,000 Credits；會依設定 Credits 及部署區容量自動調整數量）
+  AI_PATTERN: ['aircraft', 'artillery', 'antiAir', 'infantry', 'infantry', 'infantry'],
 
   COLORS: {
     red: '#d94a4a',
@@ -542,94 +583,142 @@ const UNIT_ORDER = ['infantry', 'tank', 'artillery', 'aircraft', 'antiAir'];
 const UNIT_TYPES = {
   infantry: {
     name: '步兵', en: 'Infantry', short: '步',
-    cost: 100, hp: 100, attack: 20, move: 3, range: 2,
-    layer: 'ground', targets: ['ground'],
+    cost: 100, hp: 100, attack: 20, airAttack: 35, move: 3, range: 2,
+    layer: 'ground', targets: ['ground', 'air'],
     maxAttacks: 2, canAttackAfterMove: true,
-    desc: '可進入森林、山地、城市及沼澤，並利用地形減傷。可攻擊地面單位，不能攻擊戰機。'
+    desc: '可進入森林並利用森林減傷。可攻擊地面單位；亦可攻擊戰機，但對空攻擊力為 35（低於防空車的 70）。'
   },
   tank: {
     name: '坦克', en: 'Tank', short: '坦',
     cost: 250, hp: 250, attack: 60, move: 4, range: 3,
     layer: 'ground', targets: ['ground'],
     maxAttacks: 2, canAttackAfterMove: true,
-    desc: '高 HP、攻擊力強。不能進入森林、山地及沼澤。可攻擊地面單位，不能攻擊戰機。'
+    desc: '高 HP、攻擊力強。不能進入森林。可攻擊地面單位，不能攻擊戰機。'
   },
   artillery: {
     name: '大炮', en: 'Artillery', short: '炮',
-    cost: 200, hp: 120, attack: 90, move: 1, range: 6,
+    cost: 200, hp: 120, attack: 90, move: 1, range: 10,
     layer: 'ground', targets: ['ground'],
-    maxAttacks: 1, canAttackAfterMove: false,
-    desc: '遠距離攻擊（射程 6）。移動後不能於同一回合攻擊，每回合最多攻擊 1 次；可攻擊地面單位。'
+    maxAttacks: 1, canAttackAfterMove: true,
+    desc: '超遠距離攻擊（射程 10）。移動後仍可攻擊，每回合最多攻擊 1 次；可攻擊地面單位。'
   },
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
     cost: 350, hp: 150, attack: 80, move: 8, range: 4,
-    layer: 'air', targets: ['ground'],
+    layer: 'air', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: true,
-    desc: '移動 8，不受地形限制，可飛越地面部隊。只能攻擊地面單位，不能攻擊其他戰機，每回合最多攻擊 1 次。'
+    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。可攻擊地面及空中單位（包括敵方戰機），每回合最多攻擊 1 次。'
   },
   antiAir: {
     name: '防空車', en: 'Anti-Air', short: '防',
     cost: 150, hp: 120, attack: 70, move: 3, range: 5,
     layer: 'ground', targets: ['air'],
     maxAttacks: 2, canAttackAfterMove: true,
-    desc: '射程 5，專門攻擊戰機，不能攻擊地面單位。不能進入森林、山地及沼澤。'
+    desc: '射程 5，專門攻擊戰機，對空攻擊力 70，不能攻擊地面單位。不能進入森林。'
   }
 };
 
-// 所有地形設定集中管理
+// 所有地形設定集中管理（只保留 4 種：平原、森林、河流、橋樑）
 const TERRAINS = {
   plain: {
-    name: '平原', color: '#aebf83', detail: '#6f8a4e',
-    passable: { infantry: true, tank: true, artillery: true, aircraft: true, antiAir: true },
-    infantryDefense: 1.0, defenseText: '無防禦加成'
-  },
-  road: {
-    name: '道路', color: '#d9c497', detail: '#a58b5e',
+    name: '平原', color: '#b8ca8e', detail: '#7a9658',
     passable: { infantry: true, tank: true, artillery: true, aircraft: true, antiAir: true },
     infantryDefense: 1.0, defenseText: '無防禦加成'
   },
   forest: {
-    name: '森林', color: '#4c8a60', detail: '#2c5c42',
+    name: '森林', color: '#3f7d52', detail: '#1f5235',
     passable: { infantry: true, tank: false, artillery: false, aircraft: true, antiAir: false },
-    infantryDefense: 0.7, defenseText: '步兵受到傷害 -30%'
-  },
-  mountain: {
-    name: '山地', color: '#989087', detail: '#635b54',
-    passable: { infantry: true, tank: false, artillery: false, aircraft: true, antiAir: false },
-    infantryDefense: 0.6, defenseText: '步兵受到傷害 -40%'
-  },
-  city: {
-    name: '城市', color: '#aca3c4', detail: '#6c6585',
-    passable: { infantry: true, tank: true, artillery: false, aircraft: true, antiAir: true },
-    infantryDefense: 0.5, defenseText: '步兵受到傷害 -50%'
+    infantryDefense: 0.7, defenseText: '步兵受到傷害 -30%（僅步兵可進入）'
   },
   river: {
-    name: '河流', color: '#63b4e8', detail: '#e6f7ff',
+    name: '河流', color: '#4ea8e8', detail: '#e8f7ff',
     passable: { infantry: false, tank: false, artillery: false, aircraft: true, antiAir: false },
-    infantryDefense: 1.0, defenseText: '地面單位不可進入（僅戰機可進入）'
+    infantryDefense: 1.0, defenseText: '地面單位不可進入（僅戰機可飛越／停留）'
   },
   bridge: {
-    name: '橋樑', color: '#c6975d', detail: '#7c562d',
+    name: '橋樑', color: '#e0a24a', detail: '#8a5a20',
     passable: { infantry: true, tank: true, artillery: true, aircraft: true, antiAir: true },
-    infantryDefense: 1.0, defenseText: '無防禦加成'
-  },
-  swamp: {
-    name: '沼澤', color: '#7b9a8d', detail: '#3f655e',
-    passable: { infantry: true, tank: false, artillery: false, aircraft: true, antiAir: false },
     infantryDefense: 1.0, defenseText: '無防禦加成'
   }
 };
 
-const TERRAIN_ORDER = ['plain', 'road', 'forest', 'mountain', 'city', 'river', 'bridge', 'swamp'];
-const TERRAIN_BY_CHAR = { P: 'plain', R: 'road', F: 'forest', M: 'mountain', C: 'city', W: 'river', B: 'bridge', S: 'swamp' };
+const TERRAIN_ORDER = ['plain', 'forest', 'river', 'bridge'];
+const TERRAIN_BY_CHAR = { P: 'plain', F: 'forest', W: 'river', B: 'bridge' };
+
+/* =========================================================================
+   GAME_SETTINGS / SETTINGS_SYSTEM —— 可調整的地圖大小及每局 Credits
+   ========================================================================= */
+const GAME_SETTINGS = {
+  mapCols: CONFIG.DEFAULT_SETTINGS.mapCols,
+  mapRows: CONFIG.DEFAULT_SETTINGS.mapRows,
+  credits: CONFIG.DEFAULT_SETTINGS.credits
+};
+
+const SETTINGS_SYSTEM = {
+  STORAGE_KEY: 'tacticalWarSettings_v1',
+  validate(cols, rows, credits) {
+    const L = CONFIG.SETTINGS_LIMITS;
+    const c = Number(cols), r = Number(rows), cr = Number(credits);
+    if (!Number.isInteger(c) || c < L.colsMin || c > L.colsMax || c % 2 === 0) {
+      return { ok: false, reason: `地圖闊度需為 ${L.colsMin}–${L.colsMax} 的單數（欄數）。` };
+    }
+    if (!Number.isInteger(r) || r < L.rowsMin || r > L.rowsMax || r % 2 === 0) {
+      return { ok: false, reason: `地圖高度需為 ${L.rowsMin}–${L.rowsMax} 的單數（排數）。` };
+    }
+    if (!Number.isFinite(cr) || cr < L.creditsMin || cr > L.creditsMax) {
+      return { ok: false, reason: `每局 Credits 需介乎 ${L.creditsMin}–${L.creditsMax}。` };
+    }
+    return { ok: true, mapCols: c, mapRows: r, credits: Math.round(cr) };
+  },
+  load() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem(this.STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      const v = this.validate(saved.mapCols, saved.mapRows, saved.credits);
+      if (v.ok) {
+        GAME_SETTINGS.mapCols = v.mapCols;
+        GAME_SETTINGS.mapRows = v.mapRows;
+        GAME_SETTINGS.credits = v.credits;
+      }
+    } catch (e) { /* file:// 或私密模式可能停用 localStorage，忽略即可 */ }
+  },
+  save() {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      localStorage.setItem(this.STORAGE_KEY, JSON.stringify({
+        mapCols: GAME_SETTINGS.mapCols,
+        mapRows: GAME_SETTINGS.mapRows,
+        credits: GAME_SETTINGS.credits
+      }));
+    } catch (e) { /* ignore */ }
+  },
+  apply(cols, rows, credits) {
+    const v = this.validate(cols, rows, credits);
+    if (!v.ok) return v;
+    GAME_SETTINGS.mapCols = v.mapCols;
+    GAME_SETTINGS.mapRows = v.mapRows;
+    GAME_SETTINGS.credits = v.credits;
+    MAP_SYSTEM.build(v.mapCols, v.mapRows);
+    this.save();
+    return { ok: true, settings: { mapCols: v.mapCols, mapRows: v.mapRows, credits: v.credits } };
+  },
+  resetDefaults() {
+    return this.apply(
+      CONFIG.DEFAULT_SETTINGS.mapCols,
+      CONFIG.DEFAULT_SETTINGS.mapRows,
+      CONFIG.DEFAULT_SETTINGS.credits
+    );
+  }
+};
 
 /* =========================================================================
    GAME_STATE —— 目前遊戲狀態
    ========================================================================= */
 const GAME_STATE = {
   phase: 'MAIN_MENU', // MAIN_MENU | ARMY_PURCHASE | UNIT_DEPLOYMENT | BATTLE | GAME_OVER
-  credits: CONFIG.START_CREDITS,
+  credits: GAME_SETTINGS.credits,
   purchase: { infantry: 0, tank: 0, artillery: 0, aircraft: 0, antiAir: 0 },
 
   deployPool: [],
@@ -669,21 +758,84 @@ const GAME_STATE = {
    MAP_SYSTEM —— 地圖資料及座標
    ========================================================================= */
 const MAP_SYSTEM = (() => {
-  const COLS = CONFIG.MAP_COLS;
-  const ROWS = CONFIG.MAP_ROWS;
-  const tiles = [];
+  let COLS = CONFIG.MAP_COLS;
+  let ROWS = CONFIG.MAP_ROWS;
+  let tiles = [];
+  let layout = [];
+  let riverRow = 0;
+  let bridgeCols = [];
 
   const inBounds = (col, row) =>
     Number.isInteger(col) && Number.isInteger(row) && col >= 0 && col < COLS && row >= 0 && row < ROWS;
   const tileIndex = (col, row) => row * COLS + col;
 
-  CONFIG.MAP_LAYOUT.forEach((line, row) => {
-    for (let col = 0; col < COLS; col++) {
-      const ch = line[col];
-      const terrain = TERRAIN_BY_CHAR[ch] || 'plain';
-      tiles[tileIndex(col, row)] = { col, row, terrain };
+  // 依地圖大小產生固定、上下及左右對稱的直向地圖：
+  // 中央橫向河流 + 3 座橋樑；部署區外圍有少量森林；中段有對稱森林掩護。
+  function build(cols, rows) {
+    COLS = cols;
+    ROWS = rows;
+    tiles = [];
+    layout = [];
+
+    riverRow = Math.floor((rows - 1) / 2);
+    const left = Math.max(1, Math.floor(cols / 4));
+    const mid = Math.floor(cols / 2);
+    const right = cols - 1 - left;
+    bridgeCols = Array.from(new Set([left, mid, right])).sort((a, b) => a - b);
+
+    const grid = Array.from({ length: rows }, () => Array(cols).fill('P'));
+
+    // 河流橫跨中央一排，橋樑位置可讓地面部隊通過
+    for (let c = 0; c < cols; c++) {
+      grid[riverRow][c] = bridgeCols.includes(c) ? 'B' : 'W';
     }
-  });
+
+    // 森林：只生成上半部，再上下及左右鏡像，保持雙方公平
+    const mask = [
+      [0, 1, 0, 0, 1],
+      [0, 0, 0, 1, 0],
+      [1, 0, 0, 0, 1],
+      [0, 0, 1, 0, 0]
+    ];
+    const deployRows = CONFIG.DEPLOY_ROWS;
+    for (let r = deployRows; r <= riverRow - 1; r++) {
+      const j = r - deployRows;
+      for (let c = 0; c <= Math.floor((cols - 1) / 2); c++) {
+        const cMirror = cols - 1 - c;
+        let forest = mask[j % mask.length][c % 5] === 1;
+        // 河岸行保留橋樑兩側通道，避免地面部隊無法接近橋樑
+        if (r === riverRow - 1) {
+          if (bridgeCols.some(b => Math.abs(c - b) <= 1) ||
+              bridgeCols.some(b => Math.abs(cMirror - b) <= 1)) {
+            forest = false;
+          }
+        }
+        if (forest) {
+          for (const cc of new Set([c, cMirror])) {
+            grid[r][cc] = 'F';
+            grid[rows - 1 - r][cc] = 'F';
+          }
+        }
+      }
+    }
+    // 雙方部署區左右邊緣各有一格森林，讓步兵可選擇利用地形
+    for (const r of [1, rows - 2]) {
+      if (r >= 0 && r < rows) {
+        if (grid[r][0] === 'P') grid[r][0] = 'F';
+        if (grid[r][cols - 1] === 'P') grid[r][cols - 1] = 'F';
+      }
+    }
+
+    for (let r = 0; r < rows; r++) {
+      let line = '';
+      for (let c = 0; c < cols; c++) {
+        const ch = grid[r][c];
+        line += ch;
+        tiles[tileIndex(c, r)] = { col: c, row: r, terrain: TERRAIN_BY_CHAR[ch] || 'plain' };
+      }
+      layout.push(line);
+    }
+  }
 
   function getTile(col, row) {
     if (!inBounds(col, row)) return null;
@@ -694,13 +846,29 @@ const MAP_SYSTEM = (() => {
     return t ? TERRAINS[t.terrain] : null;
   }
   function allTiles() { return tiles; }
+  function getLayout() { return layout.slice(); }
   function inDeployZone(side, col, row) {
     if (!inBounds(col, row)) return false;
-    return side === 'red' ? col < CONFIG.DEPLOY_COLS : col >= COLS - CONFIG.DEPLOY_COLS;
+    return side === 'red' ? row >= ROWS - CONFIG.DEPLOY_ROWS : row < CONFIG.DEPLOY_ROWS;
+  }
+  function getDeployZoneTileCount() {
+    return COLS * CONFIG.DEPLOY_ROWS;
   }
 
-  return { COLS, ROWS, inBounds, tileIndex, getTile, getTerrain, allTiles, inDeployZone };
+  build(CONFIG.MAP_COLS, CONFIG.MAP_ROWS);
+
+  return {
+    get COLS() { return COLS; },
+    get ROWS() { return ROWS; },
+    get riverRow() { return riverRow; },
+    get bridgeCols() { return bridgeCols.slice(); },
+    build, inBounds, tileIndex, getTile, getTerrain, allTiles, getLayout, inDeployZone, getDeployZoneTileCount
+  };
 })();
+
+// 套用已儲存的設定（如沒有則用預設 9 × 13、1,000 Credits）並建立地圖
+SETTINGS_SYSTEM.load();
+MAP_SYSTEM.build(GAME_SETTINGS.mapCols, GAME_SETTINGS.mapRows);
 
 /* =========================================================================
    HEX_GRID —— 六角形距離、相鄰格及畫面座標換算（pointy-top / odd-r offset）
@@ -857,16 +1025,38 @@ const UNIT_SYSTEM = {
    ========================================================================= */
 const PURCHASE_SYSTEM = {
   reset() {
-    GAME_STATE.credits = CONFIG.START_CREDITS;
+    GAME_STATE.credits = GAME_SETTINGS.credits;
     for (const type of UNIT_ORDER) GAME_STATE.purchase[type] = 0;
   },
   getTotalCount() {
     return UNIT_ORDER.reduce((sum, type) => sum + GAME_STATE.purchase[type], 0);
   },
+  getLayerCapacity() {
+    // 每個部署區格可放置 1 個地面 + 1 個空中單位
+    return MAP_SYSTEM.getDeployZoneTileCount();
+  },
+  getPurchasedLayerCount(layer) {
+    return UNIT_ORDER.reduce((sum, type) => {
+      return sum + (UNIT_TYPES[type].layer === layer ? GAME_STATE.purchase[type] : 0);
+    }, 0);
+  },
+  canBuyDueToCapacity(type) {
+    const def = UNIT_TYPES[type];
+    if (!def) return { ok: false, reason: '未知兵種' };
+    const cap = this.getLayerCapacity();
+    const used = this.getPurchasedLayerCount(def.layer);
+    if (used >= cap) {
+      const layerName = def.layer === 'air' ? '空中' : '地面';
+      return { ok: false, reason: `部署區${layerName}位置已滿（上限 ${cap} 個）。` };
+    }
+    return { ok: true };
+  },
   buy(type) {
     const def = UNIT_TYPES[type];
     if (!def) return { ok: false, reason: '未知兵種' };
     if (GAME_STATE.credits < def.cost) return { ok: false, reason: `Credits 不足，無法購買 ${def.name}。` };
+    const capCheck = this.canBuyDueToCapacity(type);
+    if (!capCheck.ok) return capCheck;
     GAME_STATE.credits -= def.cost;
     GAME_STATE.purchase[type] += 1;
     return { ok: true, type, credits: GAME_STATE.credits };
@@ -888,8 +1078,34 @@ const PURCHASE_SYSTEM = {
     }
     return { ok: true, order };
   },
+  // 依設定 Credits 及部署區容量自動購買 AI 部隊（每個循環 1,000 Credits）
+  buildAIPurchase(credits) {
+    const budget = typeof credits === 'number' ? credits : GAME_SETTINGS.credits;
+    const cap = this.getLayerCapacity();
+    const order = [];
+    let remaining = budget;
+    let ground = 0, air = 0;
+    let progress = true;
+    let guard = 0;
+    while (progress && guard < 200) {
+      progress = false;
+      guard++;
+      for (const type of CONFIG.AI_PATTERN) {
+        const def = UNIT_TYPES[type];
+        if (remaining < def.cost) continue;
+        if (def.layer === 'ground' && ground >= cap) continue;
+        if (def.layer === 'air' && air >= cap) continue;
+        order.push(type);
+        remaining -= def.cost;
+        progress = true;
+        if (def.layer === 'ground') ground++; else air++;
+        if (remaining < UNIT_TYPES.infantry.cost) break;
+      }
+    }
+    return order;
+  },
   getAIPurchaseCost() {
-    return CONFIG.AI_PURCHASE.reduce((sum, type) => sum + UNIT_TYPES[type].cost, 0);
+    return this.buildAIPurchase(GAME_SETTINGS.credits).reduce((sum, type) => sum + UNIT_TYPES[type].cost, 0);
   }
 };
 
@@ -943,7 +1159,7 @@ const DEPLOYMENT_SYSTEM = {
     GAME_STATE.deploySelectedPid = null;
     GAME_STATE.battle = { turn: 1, side: 'red', ap: CONFIG.AP_PER_TURN, selectedUnitId: null, infoUnitId: null, mode: 'both' };
     GAME_STATE.camera.autoFit = true;
-    GAME_STATE.ui.deployMessage = { text: '請選擇要部署的部隊，然後點擊左側部署區的綠色格。', tone: 'info' };
+    GAME_STATE.ui.deployMessage = { text: '請選擇要部署的部隊，然後點擊戰場下方部署區的綠色格。', tone: 'info' };
   },
   getPendingItem(pid) {
     return GAME_STATE.deployPool.find(item => item.pid === pid) || null;
@@ -1008,28 +1224,44 @@ const DEPLOYMENT_SYSTEM = {
     GAME_STATE.deploySelectedPid = null;
     return { ok: true };
   },
+  _scoreAITile(type, col, row) {
+    const center = (MAP_SYSTEM.COLS - 1) / 2;
+    const fromCenter = Math.abs(col - center);
+    const frontRow = CONFIG.DEPLOY_ROWS - 1;
+    const terrainId = MAP_SYSTEM.getTile(col, row).terrain;
+    let score = 0;
+    if (type === 'infantry') {
+      if (terrainId === 'forest') score += 30; // 步兵可利用森林減傷
+      score -= Math.abs(row - frontRow) * 4;
+      score -= fromCenter * 1.2;
+    } else if (type === 'tank') {
+      score -= Math.abs(row - frontRow) * 5;
+      score -= fromCenter * 2;
+    } else if (type === 'antiAir') {
+      score -= Math.abs(row - frontRow) * 3;
+      score -= fromCenter * 2.5;
+    } else if (type === 'aircraft') {
+      score -= Math.abs(row - frontRow) * 4;
+      score -= fromCenter * 1.5;
+    } else if (type === 'artillery') {
+      score -= Math.abs(row - (CONFIG.DEPLOY_ROWS - 2)) * 3;
+      score -= fromCenter * 2.5;
+    }
+    return score;
+  },
   deployAI() {
     const created = [];
-    const fallbackCols = [];
-    for (let c = MAP_SYSTEM.COLS - CONFIG.DEPLOY_COLS; c < MAP_SYSTEM.COLS; c++) fallbackCols.push(c);
-
-    for (const spec of CONFIG.AI_DEPLOYMENT) {
-      let placed = null;
-      if (this.canDeployAt('blue', spec.type, spec.col, spec.row)) {
-        placed = { col: spec.col, row: spec.row };
-      } else {
-        // 後備：尋找最接近預設位置的合法格
-        let best = null, bestDist = Infinity;
-        const candidates = this.getLegalDeployTiles('blue', spec.type);
-        for (const tile of candidates) {
-          const d = Math.abs(tile.col - spec.col) * 2 + Math.abs(tile.row - spec.row);
-          if (d < bestDist) { bestDist = d; best = tile; }
-        }
-        if (!best && candidates.length) best = candidates[0];
-        placed = best;
+    const types = PURCHASE_SYSTEM.buildAIPurchase(GAME_SETTINGS.credits);
+    for (const type of types) {
+      const candidates = this.getLegalDeployTiles('blue', type);
+      if (!candidates.length) continue;
+      let best = null, bestScore = -Infinity;
+      for (const tile of candidates) {
+        const score = this._scoreAITile(type, tile.col, tile.row);
+        if (score > bestScore) { bestScore = score; best = tile; }
       }
-      if (placed) {
-        const unit = UNIT_SYSTEM.createUnit(UNIT_SYSTEM.nextUnitId(), spec.type, 'blue', placed.col, placed.row);
+      if (best) {
+        const unit = UNIT_SYSTEM.createUnit(UNIT_SYSTEM.nextUnitId(), type, 'blue', best.col, best.row);
         GAME_STATE.units.push(unit);
         created.push(unit);
       }
@@ -1131,8 +1363,14 @@ const MOVEMENT_SYSTEM = {
    COMBAT_SYSTEM —— 攻擊與傷害
    ========================================================================= */
 const COMBAT_SYSTEM = {
+  // 對空攻擊力可由兵種設定 airAttack 覆寫（例如步兵對空較弱）
+  getBaseAttack(attacker, target) {
+    const def = UNIT_TYPES[attacker.type];
+    if (target && target.layer === 'air' && typeof def.airAttack === 'number') return def.airAttack;
+    return def.attack;
+  },
   calcDamage(attacker, target) {
-    const base = UNIT_TYPES[attacker.type].attack;
+    const base = this.getBaseAttack(attacker, target);
     const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(target);
     return Math.max(0, Math.floor(base * mult + 1e-9));
   },
@@ -1146,11 +1384,11 @@ const COMBAT_SYSTEM = {
     const def = UNIT_TYPES[attacker.type];
     if (!def.targets.includes(target.layer)) {
       if (attacker.type === 'antiAir') return '防空車只能攻擊戰機，不能攻擊地面單位。';
-      if (target.layer === 'air') return '此兵種不能攻擊戰機。';
+      if (target.layer === 'air') return `${def.name}不能攻擊戰機。`;
       return '此兵種無法攻擊該目標。';
     }
     if (GAME_STATE.battle.ap < 1) return 'AP 不足，請結束回合。';
-    if (attacker.movedThisTurn && !def.canAttackAfterMove) return '大炮移動後不能攻擊。';
+    if (attacker.movedThisTurn && !def.canAttackAfterMove) return `${def.name}移動後不能攻擊。`;
     if (attacker.attacksThisTurn >= def.maxAttacks) {
       return def.maxAttacks === 1 ? '此單位本回合已攻擊。' : '此單位本回合攻擊次數已達上限。';
     }
@@ -1239,7 +1477,7 @@ const TURN_SYSTEM = {
    AI_SYSTEM —— Rule-Based AI 決策
    ========================================================================= */
 const AI_SYSTEM = {
-  // 地形距離場：回傳每個可通行地格到目標格的最短步數（用於接近路線，會繞過河流／山地等）
+  // 地形距離場：回傳每個可通行地格到目標格的最短步數（用於接近路線，會繞過河流／森林等）
   _distanceField(unitType, targetCol, targetRow) {
     const COLS = MAP_SYSTEM.COLS, ROWS = MAP_SYSTEM.ROWS;
     const dist = new Int16Array(COLS * ROWS);
@@ -1558,18 +1796,18 @@ const RENDER_SYSTEM = {
   _drawTerrainDetail(terrainId, cx, cy, col, row) {
     const ctx = this.ctx;
     const S = CONFIG.HEX_SIZE;
-    const terrain = TERRAINS[terrainId];
     const h = this._hash(col, row);
 
     if (terrainId === 'plain') {
+      // 平原：淺綠色底 + 少量草叢，與深綠森林清楚區分
       ctx.save();
-      ctx.strokeStyle = 'rgba(86, 112, 58, 0.34)';
-      ctx.lineWidth = 1.4;
-      const bx = cx - S * 0.34 + h * 1.4;
-      const by = cy + S * 0.22;
+      ctx.strokeStyle = 'rgba(96, 124, 62, 0.38)';
+      ctx.lineWidth = 1.5;
+      const bx = cx - S * 0.32 + h * 1.2;
+      const by = cy + S * 0.18;
       for (let i = 0; i < 3; i++) {
-        const x = bx + i * S * 0.28;
-        const y = by - (i % 2) * S * 0.16;
+        const x = bx + i * S * 0.26;
+        const y = by - (i % 2) * S * 0.13;
         ctx.beginPath();
         ctx.moveTo(x - 3, y + 4);
         ctx.lineTo(x, y - 4);
@@ -1577,108 +1815,39 @@ const RENDER_SYSTEM = {
         ctx.stroke();
       }
       ctx.restore();
-    } else if (terrainId === 'road') {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(115, 88, 48, 0.5)';
-      ctx.lineWidth = 2.2;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(cx - S * 0.62, cy);
-      ctx.lineTo(cx + S * 0.62, cy);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.strokeStyle = 'rgba(255,247,225,0.28)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx - S * 0.52, cy - S * 0.22);
-      ctx.lineTo(cx + S * 0.52, cy - S * 0.22);
-      ctx.moveTo(cx - S * 0.52, cy + S * 0.22);
-      ctx.lineTo(cx + S * 0.52, cy + S * 0.22);
-      ctx.stroke();
-      ctx.restore();
     } else if (terrainId === 'forest') {
+      // 森林：深綠色底 + 3 棵大樹
       ctx.save();
       const positions = [
-        [-0.26, 0.12, 0.92],
-        [0.22, 0.16, 0.78],
-        [0.0, -0.16, 0.95]
+        [-0.24, 0.12, 0.95],
+        [0.22, 0.16, 0.82],
+        [0.0, -0.15, 1.0]
       ];
       for (let i = 0; i < positions.length; i++) {
         const p = positions[(i + h) % positions.length];
         const tx = cx + p[0] * S;
         const ty = cy + p[1] * S;
-        const tw = S * 0.24 * p[2];
-        const th = S * 0.44 * p[2];
-        ctx.fillStyle = i === 2 ? '#2f6b4b' : '#6aa87a';
+        const tw = S * 0.25 * p[2];
+        const th = S * 0.48 * p[2];
+        ctx.fillStyle = i === 2 ? '#225a3b' : '#5a9e6e';
         ctx.beginPath();
         ctx.moveTo(tx, ty - th);
         ctx.lineTo(tx + tw, ty);
         ctx.lineTo(tx - tw, ty);
         ctx.closePath();
         ctx.fill();
-        ctx.fillStyle = 'rgba(30, 50, 34, 0.8)';
-        ctx.fillRect(tx - 1.4, ty, 2.8, S * 0.12);
-      }
-      ctx.restore();
-    } else if (terrainId === 'mountain') {
-      ctx.save();
-      // 後峰
-      ctx.fillStyle = '#7a7169';
-      ctx.beginPath();
-      ctx.moveTo(cx - S * 0.44, cy + S * 0.28);
-      ctx.lineTo(cx - S * 0.02, cy - S * 0.34);
-      ctx.lineTo(cx + S * 0.42, cy + S * 0.28);
-      ctx.closePath();
-      ctx.fill();
-      // 前峰
-      ctx.fillStyle = '#b3aaa0';
-      ctx.beginPath();
-      ctx.moveTo(cx - S * 0.5, cy + S * 0.32);
-      ctx.lineTo(cx + S * 0.05, cy - S * 0.24);
-      ctx.lineTo(cx + S * 0.56, cy + S * 0.32);
-      ctx.closePath();
-      ctx.fill();
-      // 雪頂
-      ctx.fillStyle = 'rgba(242, 246, 250, 0.85)';
-      ctx.beginPath();
-      ctx.moveTo(cx + S * 0.05, cy - S * 0.24);
-      ctx.lineTo(cx + S * 0.2, cy - S * 0.02);
-      ctx.lineTo(cx + S * 0.07, cy - S * 0.06);
-      ctx.lineTo(cx - S * 0.04, cy + S * 0.02);
-      ctx.lineTo(cx - S * 0.12, cy - S * 0.04);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    } else if (terrainId === 'city') {
-      ctx.save();
-      const buildings = [
-        [-0.36, 0.06, 0.2, 0.38],
-        [-0.08, -0.12, 0.24, 0.56],
-        [0.24, 0.12, 0.19, 0.32]
-      ];
-      for (let i = 0; i < buildings.length; i++) {
-        const b = buildings[i];
-        const bx = cx + b[0] * S;
-        const bh = b[3] * S;
-        const bw = b[2] * S;
-        const by = cy - bh * 0.35 + (i === 1 ? 0 : S * 0.08);
-        ctx.fillStyle = i === 1 ? '#5d5875' : '#77708f';
-        ctx.fillRect(bx, by, bw, bh);
-        ctx.fillStyle = 'rgba(255, 231, 156, 0.65)';
-        for (let wy = by + 4; wy < by + bh - 3; wy += 7) {
-          for (let wx = bx + 3.5; wx < bx + bw - 3; wx += 6) {
-            ctx.fillRect(wx, wy, 2.4, 3);
-          }
-        }
+        ctx.fillStyle = 'rgba(24, 44, 28, 0.85)';
+        ctx.fillRect(tx - 1.6, ty, 3.2, S * 0.13);
       }
       ctx.restore();
     } else if (terrainId === 'river') {
+      // 河流：鮮藍色底 + 白色波浪紋
       ctx.save();
-      ctx.strokeStyle = 'rgba(235, 248, 255, 0.58)';
-      ctx.lineWidth = 1.7;
+      ctx.strokeStyle = 'rgba(235, 248, 255, 0.72)';
+      ctx.lineWidth = 2.1;
       ctx.lineCap = 'round';
       for (let i = -1; i <= 1; i++) {
-        const yy = cy + i * S * 0.27 + (h - 3) * 0.8;
+        const yy = cy + i * S * 0.28 + (h - 3) * 0.8;
         ctx.beginPath();
         ctx.moveTo(cx - S * 0.5, yy);
         ctx.bezierCurveTo(cx - S * 0.25, yy - S * 0.18, cx - S * 0.05, yy + S * 0.18, cx + S * 0.18, yy);
@@ -1687,10 +1856,10 @@ const RENDER_SYSTEM = {
       }
       ctx.restore();
     } else if (terrainId === 'bridge') {
+      // 橋樑：橙棕色底 + 深色木板及欄杆
       ctx.save();
-      ctx.strokeStyle = 'rgba(94, 60, 27, 0.72)';
-      ctx.lineWidth = 2;
-      // 橋面木板
+      ctx.strokeStyle = 'rgba(85, 50, 16, 0.78)';
+      ctx.lineWidth = 2.2;
       for (let i = -2; i <= 2; i++) {
         const x = cx + i * S * 0.2;
         ctx.beginPath();
@@ -1698,51 +1867,13 @@ const RENDER_SYSTEM = {
         ctx.lineTo(x, cy + S * 0.42);
         ctx.stroke();
       }
-      // 兩側欄杆
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
       ctx.moveTo(cx - S * 0.56, cy - S * 0.42);
       ctx.lineTo(cx + S * 0.56, cy - S * 0.42);
       ctx.moveTo(cx - S * 0.56, cy + S * 0.42);
       ctx.lineTo(cx + S * 0.56, cy + S * 0.42);
       ctx.stroke();
-      ctx.restore();
-    } else if (terrainId === 'swamp') {
-      ctx.save();
-      ctx.fillStyle = 'rgba(47, 91, 96, 0.48)';
-      const puddles = [
-        [-0.22, 0.1, 0.28, 0.12],
-        [0.24, -0.16, 0.22, 0.1],
-        [0.08, 0.28, 0.2, 0.09]
-      ];
-      for (let i = 0; i < puddles.length; i++) {
-        const p = puddles[(i + h) % puddles.length];
-        ctx.beginPath();
-        ctx.ellipse(cx + p[0] * S, cy + p[1] * S, p[2] * S, p[3] * S, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.strokeStyle = 'rgba(40, 72, 54, 0.62)';
-      ctx.lineWidth = 1.4;
-      for (let i = 0; i < 3; i++) {
-        const x = cx - S * 0.3 + i * S * 0.26 + (h % 3) * 1.4;
-        const y = cy - S * 0.28 + (i % 2) * S * 0.1;
-        ctx.beginPath();
-        ctx.moveTo(x, y + S * 0.22);
-        ctx.lineTo(x, y);
-        ctx.moveTo(x - 3, y + S * 0.12);
-        ctx.lineTo(x, y + 2);
-        ctx.lineTo(x + 3, y + S * 0.12);
-        ctx.stroke();
-      }
-      ctx.restore();
-    } else if (terrain && terrain.detail) {
-      // fallback
-      ctx.save();
-      ctx.fillStyle = terrain.detail;
-      ctx.globalAlpha = 0.3;
-      ctx.beginPath();
-      ctx.arc(cx, cy, S * 0.2, 0, Math.PI * 2);
-      ctx.fill();
       ctx.restore();
     }
   },
@@ -1753,6 +1884,40 @@ const RENDER_SYSTEM = {
     this._hexPath(c.x, c.y, CONFIG.HEX_SIZE - (inset == null ? 1.5 : inset));
     if (fill) { ctx.fillStyle = fill; ctx.fill(); }
     if (stroke) { ctx.lineWidth = lineWidth || 2; ctx.strokeStyle = stroke; ctx.stroke(); }
+  },
+
+  // 畫出六角形攻擊半徑的外圍紅線（只畫範圍外邊界，內部格不畫線）
+  _drawAttackRangeBoundary(unit, range, pulse) {
+    const ctx = this.ctx;
+    const S = CONFIG.HEX_SIZE;
+    const inRange = (col, row) => {
+      if (!MAP_SYSTEM.inBounds(col, row)) return false;
+      return HEX_GRID.distance(unit, { col, row }) <= range;
+    };
+    ctx.save();
+    ctx.strokeStyle = `rgba(255, 106, 86, ${0.78 + 0.20 * pulse})`;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const tile of MAP_SYSTEM.allTiles()) {
+      if (!inRange(tile.col, tile.row)) continue;
+      const center = HEX_GRID.tileToWorld(tile.col, tile.row);
+      const corners = HEX_GRID.hexCorners(center.x, center.y, S - 2.2);
+      const axial = HEX_GRID.toAxial(tile.col, tile.row);
+      for (let dirIdx = 0; dirIdx < HEX_GRID.AXIAL_DIRS.length; dirIdx++) {
+        const [dq, dr] = HEX_GRID.AXIAL_DIRS[dirIdx];
+        const nb = HEX_GRID.fromAxial(axial.q + dq, axial.r + dr);
+        if (inRange(nb.col, nb.row)) continue;
+        const start = (5 - dirIdx + 6) % 6;
+        const p1 = corners[start];
+        const p2 = corners[(start + 1) % 6];
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   },
 
   _drawUnitToken(unit, now, selectedId, attackSet) {
@@ -1978,16 +2143,14 @@ const RENDER_SYSTEM = {
     // 2) 高亮／提示
     const pulse = 0.5 + 0.5 * Math.sin(now / 300);
     let selectedUnit = null;
-    let moveSet = null;
     let attackSet = null;
-    let highlightMovesOn = false, highlightAttacksOn = false;
 
     if (phase === 'UNIT_DEPLOYMENT') {
       const pending = GAME_STATE.deploySelectedPid != null ? DEPLOYMENT_SYSTEM.getPendingItem(GAME_STATE.deploySelectedPid) : null;
-      // 紅軍部署區淡色提示
-      for (let row = 0; row < MAP_SYSTEM.ROWS; row++) {
-        for (let col = 0; col < CONFIG.DEPLOY_COLS; col++) {
-          this._drawTileOverlay(col, row, 'rgba(255, 214, 102, 0.10)', 'rgba(255, 214, 102, 0.2)', 1, 2.4);
+      // 紅軍部署區（最下方 3 排）淡色提示
+      for (let row = MAP_SYSTEM.ROWS - CONFIG.DEPLOY_ROWS; row < MAP_SYSTEM.ROWS; row++) {
+        for (let col = 0; col < MAP_SYSTEM.COLS; col++) {
+          this._drawTileOverlay(col, row, 'rgba(255, 214, 102, 0.10)', 'rgba(255, 214, 102, 0.24)', 1, 2.4);
         }
       }
       if (pending) {
@@ -2004,27 +2167,38 @@ const RENDER_SYSTEM = {
       }
       if (selectedUnit && battle.side === 'red' && !GAME_STATE.ai.running) {
         const mode = battle.mode || 'both';
-        moveSet = new Set();
-        attackSet = new Set();
+        const def = UNIT_TYPES[selectedUnit.type];
         const moves = MOVEMENT_SYSTEM.getValidMoves(selectedUnit);
         const attacks = COMBAT_SYSTEM.getValidAttacks(selectedUnit);
-        for (const m of moves) moveSet.add(MAP_SYSTEM.tileIndex(m.col, m.row));
-        for (const a of attacks) attackSet.add(a.id);
-        highlightMovesOn = (mode === 'both' || mode === 'move') && moves.length > 0;
-        highlightAttacksOn = (mode === 'both' || mode === 'attack') && attacks.length > 0;
+        const showMoveRange = (mode === 'both' || mode === 'move');
+        const showAttackRange = (mode === 'both' || mode === 'attack');
+        attackSet = new Set();
 
-        if (highlightMovesOn) {
-          for (const m of moves) {
-            this._drawTileOverlay(m.col, m.row, `rgba(46, 204, 113, ${0.22 + 0.10 * pulse})`, CONFIG.COLORS.moveStroke, 2, 2);
+        if (showAttackRange) {
+          for (const a of attacks) attackSet.add(a.id);
+          // 攻擊半徑底色（淡紅）：先舖在所有距離 <= 射程的格
+          for (const tile of MAP_SYSTEM.allTiles()) {
+            const d = HEX_GRID.distance(selectedUnit, tile);
+            if (d <= def.range) {
+              this._drawTileOverlay(tile.col, tile.row, `rgba(255, 92, 70, ${0.10 + 0.04 * pulse})`, null, 0, 2.4);
+            }
           }
         }
-        if (highlightAttacksOn) {
-          for (const a of attacks) {
-            this._drawTileOverlay(a.col, a.row, `rgba(231, 76, 60, ${0.20 + 0.10 * pulse})`, CONFIG.COLORS.attackStroke, 2.4, 2);
+        if (showMoveRange) {
+          // 移動半徑：所有合法可到達格（綠色），覆蓋於攻擊半徑底色之上
+          for (const m of moves) {
+            this._drawTileOverlay(m.col, m.row, `rgba(46, 204, 113, ${0.27 + 0.10 * pulse})`, CONFIG.COLORS.moveStroke, 2.1, 2);
           }
+        }
+        if (showAttackRange) {
+          // 實際可攻擊敵人所在的格：更強的紅色 + 目標紅圈
+          for (const a of attacks) {
+            this._drawTileOverlay(a.col, a.row, `rgba(231, 76, 60, ${0.26 + 0.10 * pulse})`, CONFIG.COLORS.attackStroke, 2.6, 2);
+          }
+          // 攻擊半徑外圍紅線：疊在移動範圍之上，確保兩個半徑同時清楚可見
+          this._drawAttackRangeBoundary(selectedUnit, def.range, pulse);
         }
       } else if (selectedUnit && battle.side === 'red') {
-        // 仍顯示選中單位
         attackSet = new Set();
       }
     }
@@ -2217,10 +2391,14 @@ const UI_SYSTEM = {
     if (this.initialized) return;
     this.initialized = true;
     const ids = [
-      'screen-menu', 'screen-purchase', 'screen-board',
-      'btn-menu-start', 'btn-menu-help', 'modal-help', 'btn-help-close', 'help-content',
-      'purchase-grid', 'purchase-msg', 'purchase-credits', 'purchase-total', 'btn-purchase-back', 'btn-purchase-next',
-      'game-canvas', 'canvas-container', 'btn-zoom-in', 'btn-zoom-out', 'btn-fit-map',
+      'screen-menu', 'screen-purchase', 'screen-board', 'menu-foot',
+      'btn-menu-start', 'btn-menu-settings', 'btn-menu-help',
+      'modal-help', 'btn-help-close', 'help-content',
+      'modal-settings', 'btn-settings-close', 'setting-cols', 'setting-rows', 'setting-credits',
+      'settings-msg', 'btn-settings-reset', 'btn-settings-save',
+      'purchase-grid', 'purchase-msg', 'purchase-credits', 'purchase-total', 'purchase-sub', 'purchase-capacity',
+      'btn-purchase-back', 'btn-purchase-next',
+      'game-canvas', 'canvas-container', 'btn-board-restart', 'btn-zoom-in', 'btn-zoom-out', 'btn-fit-map',
       'side-panel', 'panel-deploy', 'panel-battle',
       'deploy-pending-count', 'deploy-placed-count', 'deploy-pending-list', 'deploy-placed-list',
       'btn-clear-deploy', 'btn-start-battle', 'deploy-msg',
@@ -2233,6 +2411,7 @@ const UI_SYSTEM = {
     this.buildPurchaseCards();
     this.buildHelpContent();
     this.buildLegend();
+    this.refreshSettingsUI();
     this.bindEvents();
 
     RENDER_SYSTEM.init(this.el['game-canvas']);
@@ -2293,43 +2472,49 @@ const UI_SYSTEM = {
 
     const unitRows = UNIT_ORDER.map(type => {
       const d = UNIT_TYPES[type];
+      const airAtk = typeof d.airAttack === 'number' ? d.airAttack : (d.targets.includes('air') ? d.attack : '—');
+      const targetText = d.targets.includes('ground') && d.targets.includes('air')
+        ? '地面、空中'
+        : (d.targets.includes('ground') ? '地面單位' : '空中單位');
       return `<tr>
         <td class="left"><b>${d.name}</b></td>
-        <td>${d.cost}</td><td>${d.hp}</td><td>${d.attack}</td><td>${d.move}</td><td>${d.range}</td>
+        <td>${d.cost}</td><td>${d.hp}</td><td>${d.attack}</td><td>${airAtk}</td><td>${d.move}</td><td>${d.range}</td>
         <td>${d.layer === 'air' ? '空中' : '地面'}</td>
-        <td>${d.targets.includes('ground') ? '地面單位' : '空中單位'}</td>
+        <td>${targetText}</td>
       </tr>`;
     }).join('');
 
+    const s = GAME_SETTINGS;
     this.el['help-content'].innerHTML = `
       <h3>遊戲目標與流程</h3>
       <p>主選單 → 購買部隊 → 部署部隊 → 戰鬥 → 遊戲結束。消滅敵方所有單位即可勝利；己方單位全數被消滅則失敗。</p>
+      <p><b>目前設定：</b>地圖 ${s.mapCols} × ${s.mapRows} 排（直向長方形）・每局 ${s.credits} Credits。可在主選單「遊戲設定」調整地圖大小及每局 Credits。</p>
       <h3>購買與部署</h3>
       <ul>
-        <li>每方初始 1,000 Credits；玩家可自由購買，同一兵種可購買多個；可移除已購買部隊退回 Credits；必須至少購買 1 個單位；未使用 Credits 不會帶入戰鬥，開戰後不能購買或獲得增援。</li>
-        <li>紅軍（玩家）部署區為最左側 3 列，藍軍（AI）為最右側 3 列；部署位置必須符合兵種地形限制。</li>
-        <li>每個格子最多容納 1 個地面單位 ＋ 1 個空中單位，因此戰機可與地面單位位於同一格。AI 使用固定 1,000 Credits 組合並自動合法部署。</li>
+        <li>每方初始 <b>${s.credits} Credits</b>（可在設定調整）；玩家可自由購買，同一兵種可購買多個；可移除已購買部隊退回 Credits；必須至少購買 1 個單位；未使用 Credits 不會帶入戰鬥，開戰後不能購買或獲得增援。</li>
+        <li>地圖為直向長方形六角形戰場，河流橫跨中央並設有 3 座橋樑。紅軍（玩家）部署區為最下方 ${CONFIG.DEPLOY_ROWS} 排，藍軍（AI）為最上方 ${CONFIG.DEPLOY_ROWS} 排；部署位置必須符合兵種地形限制。</li>
+        <li>每個格子最多容納 1 個地面單位 ＋ 1 個空中單位，因此戰機可與地面單位位於同一格。部署區每層最多容納「欄數 × ${CONFIG.DEPLOY_ROWS}」個單位。AI 使用相同 Credits 及自動合法部署。</li>
       </ul>
       <h3>回合與行動點</h3>
       <ul>
         <li>每方每回合擁有 <b>2 AP</b>；移動一次消耗 1 AP、攻擊一次消耗 1 AP；查看資料、選擇單位、結束回合消耗 0 AP。剩餘 AP 不會保留。</li>
         <li>行動順序：紅軍回合 → 藍軍回合 → 紅軍回合……直到分出勝負。</li>
         <li>每個單位每回合最多移動 1 次、最多攻擊 2 次（大炮與戰機最多攻擊 1 次）；可先移動後攻擊，也可先攻擊後移動。</li>
-        <li><b>大炮</b>移動後不能於同一回合攻擊；<b>戰機</b>每回合最多攻擊 1 次。</li>
+        <li><b>大炮</b>移動後仍可攻擊，射程為 <b>${UNIT_TYPES.artillery.range}</b>；<b>戰機</b>每回合最多攻擊 1 次，並可攻擊敵方戰機。</li>
       </ul>
       <h3>移動與攻擊規則</h3>
       <ul>
         <li>地面單位不能穿越或停留於其他地面單位所在格；戰機可飛越地形、地面部隊及敵軍，但不可停留於已有空中單位的格子。</li>
         <li>第一版攻擊 100% 命中、無視線遮擋、無最小射程；只要目標在射程內、符合攻擊類型且有足夠 AP 即可攻擊。</li>
-        <li>傷害公式：<b>基礎攻擊力 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7、山地步兵 ×0.6、城市步兵 ×0.5；戰機不受地形防禦加成影響，其他地面單位亦無地形減傷。</li>
-        <li>攻擊類型：步兵／坦克／大炮／戰機只能攻擊地面單位；防空車只能攻擊戰機；戰機不能攻擊其他戰機。</li>
+        <li>傷害公式：<b>基礎攻擊力 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7（受到傷害 -30%）；其他地形及單位沒有地形防禦加成。戰機不受地形防禦加成影響。</li>
+        <li><b>步兵</b>可攻擊地面及空中單位，對空攻擊力為 <b>${UNIT_TYPES.infantry.airAttack}</b>（低於防空車的 ${UNIT_TYPES.antiAir.attack}）。<b>坦克／大炮</b>只能攻擊地面單位。<b>戰機</b>可攻擊地面單位及敵方戰機。<b>防空車</b>只能攻擊戰機。</li>
       </ul>
       <h3>兵種數值</h3>
       <div class="table-wrap"><table>
-        <thead><tr><th class="left">兵種</th><th>價格</th><th>HP</th><th>攻擊</th><th>移動</th><th>射程</th><th>層級</th><th>可攻擊目標</th></tr></thead>
+        <thead><tr><th class="left">兵種</th><th>價格</th><th>HP</th><th>攻擊<br>（地面）</th><th>對空<br>攻擊</th><th>移動</th><th>射程</th><th>層級</th><th>可攻擊目標</th></tr></thead>
         <tbody>${unitRows}</tbody>
       </table></div>
-      <h3>地形通行與防禦</h3>
+      <h3>地形通行與防禦（只保留 4 種地形）</h3>
       <div class="table-wrap"><table>
         <thead><tr><th class="left">地形</th><th>步兵</th><th>坦克</th><th>大炮</th><th>防空車</th><th>戰機</th><th class="left">防禦效果</th></tr></thead>
         <tbody>${terrainRows}</tbody>
@@ -2337,10 +2522,10 @@ const UI_SYSTEM = {
       <p>注意：戰機不受任何地形通行限制，亦不受地形防禦加成影響。</p>
       <h3>操作方式</h3>
       <ul>
-        <li><b>滑鼠：</b>點擊選擇單位／目標格；按住拖動地圖；滾輪縮放；右上角按鈕可放大、縮小、重設畫面。</li>
+        <li><b>滑鼠：</b>點擊選擇單位／目標格；按住拖動地圖；滾輪縮放；右上角按鈕可放大、縮小、重設畫面；左上角「重新開始」可隨時重開新一局。</li>
         <li><b>手機／平板：</b>點擊選擇單位與目標格；單指拖動地圖；雙指縮放；拖動或縮放不會誤觸移動。</li>
-        <li>戰鬥中先點擊己方單位，再點擊綠色格移動，或點擊紅色標記的敵軍攻擊；「移動／攻擊」按鈕可聚焦顯示對應範圍。</li>
-        <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、可攻擊目標紅色高亮、已選擇單位黃色邊框。</li>
+        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）及<b>攻擊半徑</b>（淡紅色範圍）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應半徑。</li>
+        <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、攻擊半徑淡紅色、可攻擊目標紅色標記、已選擇單位黃色邊框。地形顏色：平原淺綠、森林深綠、河流鮮藍、橋樑橙棕。</li>
       </ul>
       <h3>AI 行動原則</h3>
       <p>AI 與玩家使用同一套規則及行動判定：優先擊殺可消滅的目標、選擇較有價值的攻擊目標、無法攻擊時才尋找合適位置移動、優先接近自己能攻擊的兵種，並避免無意義來回移動；無法行動時結束回合。</p>
@@ -2351,12 +2536,37 @@ const UI_SYSTEM = {
     const el = this.el;
 
     el['btn-menu-start'].addEventListener('click', () => this.startNewGame());
+    el['btn-menu-settings'].addEventListener('click', () => this.openSettings());
     el['btn-menu-help'].addEventListener('click', () => this.openHelp());
     el['btn-help-close'].addEventListener('click', () => this.closeHelp());
     el['modal-help'].addEventListener('click', (e) => { if (e.target === el['modal-help']) this.closeHelp(); });
+
+    // Settings modal events
+    el['btn-settings-close'].addEventListener('click', () => this.closeSettings());
+    el['modal-settings'].addEventListener('click', (e) => { if (e.target === el['modal-settings']) this.closeSettings(); });
+    el['btn-settings-save'].addEventListener('click', () => this.saveSettingsFromInputs());
+    el['btn-settings-reset'].addEventListener('click', () => {
+      SETTINGS_SYSTEM.resetDefaults();
+      this.refreshSettingsUI();
+      this.fillSettingsInputs();
+      this.setSettingsMessage('已還原並套用預設設定。', 'good');
+    });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (!el['modal-help'].classList.contains('hidden')) this.closeHelp();
+        else if (!el['modal-settings'].classList.contains('hidden')) this.closeSettings();
+      }
+    });
+
+    // In-game restart button (always accessible during deployment/battle)
+    el['btn-board-restart'].addEventListener('click', () => {
+      if (GAME_STATE.phase !== 'UNIT_DEPLOYMENT' && GAME_STATE.phase !== 'BATTLE') return;
+      const confirmRestart = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        ? window.confirm('確定要重新開始嗎？目前的部署及戰鬥進度將會清除。')
+        : true;
+      if (confirmRestart) {
+        this.hideModals();
+        this.startNewGame();
       }
     });
 
@@ -2441,16 +2651,16 @@ const UI_SYSTEM = {
       const battle = GAME_STATE.battle;
       if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running) return;
       battle.mode = battle.mode === 'move' ? 'both' : 'move';
-      if (battle.mode === 'move') this.setMessage('battle', '移動模式：點擊綠色高亮格移動（消耗 1 AP）。', 'info');
-      else this.setMessage('battle', '已顯示全部可行動範圍。', 'info');
+      if (battle.mode === 'move') this.setMessage('battle', '移動半徑模式：綠色格為可到達位置，點擊綠色格移動（消耗 1 AP）。', 'info');
+      else this.setMessage('battle', '已顯示移動半徑及攻擊半徑。', 'info');
       this.update();
     });
     el['btn-attack'].addEventListener('click', () => {
       const battle = GAME_STATE.battle;
       if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running) return;
       battle.mode = battle.mode === 'attack' ? 'both' : 'attack';
-      if (battle.mode === 'attack') this.setMessage('battle', '攻擊模式：點擊紅色標記的敵軍攻擊（消耗 1 AP）。', 'info');
-      else this.setMessage('battle', '已顯示全部可行動範圍。', 'info');
+      if (battle.mode === 'attack') this.setMessage('battle', '攻擊半徑模式：淡紅色範圍為射程；點擊紅色標記的敵軍攻擊（消耗 1 AP）。', 'info');
+      else this.setMessage('battle', '已顯示移動半徑及攻擊半徑。', 'info');
       this.update();
     });
     el['btn-end-turn'].addEventListener('click', () => GAME_CONTROLLER.onPlayerEndTurn());
@@ -2473,10 +2683,62 @@ const UI_SYSTEM = {
 
   hideModals() {
     if (this.el['modal-help']) this.el['modal-help'].classList.add('hidden');
+    if (this.el['modal-settings']) this.el['modal-settings'].classList.add('hidden');
     if (this.el['modal-gameover']) this.el['modal-gameover'].classList.add('hidden');
   },
   openHelp() { this.el['modal-help'].classList.remove('hidden'); },
   closeHelp() { this.el['modal-help'].classList.add('hidden'); },
+
+  setSettingsMessage(text, tone) {
+    const el = this.el['settings-msg'];
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'msg ' + (tone || 'info');
+  },
+  fillSettingsInputs() {
+    this.el['setting-cols'].value = String(GAME_SETTINGS.mapCols);
+    this.el['setting-rows'].value = String(GAME_SETTINGS.mapRows);
+    this.el['setting-credits'].value = String(GAME_SETTINGS.credits);
+  },
+  openSettings() {
+    if (!this.el['modal-settings']) return;
+    this.fillSettingsInputs();
+    this.setSettingsMessage(`目前設定：地圖 ${GAME_SETTINGS.mapCols} × ${GAME_SETTINGS.mapRows} 排・每局 ${GAME_SETTINGS.credits} Credits。`, 'info');
+    this.el['modal-settings'].classList.remove('hidden');
+  },
+  closeSettings() {
+    if (this.el['modal-settings']) this.el['modal-settings'].classList.add('hidden');
+  },
+  saveSettingsFromInputs() {
+    const L = CONFIG.SETTINGS_LIMITS;
+    const normOdd = (val, min, max) => {
+      let n = Math.round(Number(val));
+      if (!Number.isFinite(n)) return NaN;
+      if (n % 2 === 0) n += (n >= max ? -1 : 1);
+      return Math.max(min, Math.min(max, n));
+    };
+    const cols = normOdd(this.el['setting-cols'].value, L.colsMin, L.colsMax);
+    const rows = normOdd(this.el['setting-rows'].value, L.rowsMin, L.rowsMax);
+    let credits = Number(this.el['setting-credits'].value);
+    if (Number.isFinite(credits)) credits = Math.round(credits);
+    if (!Number.isFinite(cols)) return this.setSettingsMessage(`地圖闊度需為 ${L.colsMin}–${L.colsMax} 的單數。`, 'error');
+    if (!Number.isFinite(rows)) return this.setSettingsMessage(`地圖高度需為 ${L.rowsMin}–${L.rowsMax} 的單數。`, 'error');
+    credits = Math.max(L.creditsMin, Math.min(L.creditsMax, Number.isFinite(credits) ? credits : GAME_SETTINGS.credits));
+    const res = SETTINGS_SYSTEM.apply(cols, rows, credits);
+    if (!res.ok) return this.setSettingsMessage(res.reason, 'error');
+    this.refreshSettingsUI();
+    this.fillSettingsInputs();
+    this.closeSettings();
+  },
+  refreshSettingsUI() {
+    if (!this.el['menu-foot']) return;
+    const s = GAME_SETTINGS;
+    this.el['menu-foot'].textContent = `${s.mapCols} × ${s.mapRows} 直向六角形地圖 ・ 每局 ${s.credits} Credits ・ 5 種兵種 ・ 玩家 VS AI`;
+    if (this.el['purchase-sub']) {
+      this.el['purchase-sub'].textContent = `使用 ${s.credits} Credits 自由組合你的軍隊（至少購買 1 個單位）。`;
+    }
+    if (this.el['help-content']) this.buildHelpContent();
+  },
 
   showGameOverModal() {
     const go = GAME_STATE.gameOver;
@@ -2527,6 +2789,9 @@ const UI_SYSTEM = {
     GAME_STATE.ai.running = false;
     GAME_STATE.ai.token += 1;
     GAME_STATE.phase = 'ARMY_PURCHASE';
+    if (MAP_SYSTEM.COLS !== GAME_SETTINGS.mapCols || MAP_SYSTEM.ROWS !== GAME_SETTINGS.mapRows) {
+      MAP_SYSTEM.build(GAME_SETTINGS.mapCols, GAME_SETTINGS.mapRows);
+    }
     PURCHASE_SYSTEM.reset();
     GAME_STATE.deployPool = [];
     GAME_STATE.deploySelectedPid = null;
@@ -2537,7 +2802,7 @@ const UI_SYSTEM = {
     GAME_STATE.gameOver = null;
     GAME_STATE.battle = { turn: 1, side: 'red', ap: CONFIG.AP_PER_TURN, selectedUnitId: null, infoUnitId: null, mode: 'both' };
     GAME_STATE.camera.autoFit = true;
-    GAME_STATE.ui.purchaseMessage = { text: '選擇你的部隊，組成 1,000 Credits 的軍隊。', tone: 'info' };
+    GAME_STATE.ui.purchaseMessage = { text: `選擇你的部隊，組成 ${GAME_SETTINGS.credits} Credits 的軍隊。`, tone: 'info' };
     GAME_STATE.ui.deployMessage = { text: '', tone: 'info' };
     GAME_STATE.ui.battleMessage = { text: '', tone: 'info' };
     this.hideModals();
@@ -2577,6 +2842,13 @@ const UI_SYSTEM = {
     const el = this.el;
     el['purchase-credits'].textContent = String(GAME_STATE.credits);
     el['purchase-total'].textContent = String(PURCHASE_SYSTEM.getTotalCount());
+    if (el['purchase-sub']) {
+      el['purchase-sub'].textContent = `使用 ${GAME_SETTINGS.credits} Credits 自由組合你的軍隊（至少購買 1 個單位）。`;
+    }
+    const cap = PURCHASE_SYSTEM.getLayerCapacity();
+    if (el['purchase-capacity']) {
+      el['purchase-capacity'].textContent = `部署區容量：地面 ${PURCHASE_SYSTEM.getPurchasedLayerCount('ground')} / ${cap}・空中 ${PURCHASE_SYSTEM.getPurchasedLayerCount('air')} / ${cap}`;
+    }
     const msg = GAME_STATE.ui.purchaseMessage;
     el['purchase-msg'].textContent = msg.text || '';
     el['purchase-msg'].className = 'msg ' + (msg.tone || 'info');
@@ -2591,7 +2863,8 @@ const UI_SYSTEM = {
       if (countEl) countEl.textContent = String(count);
       const buyBtn = card.querySelector('[data-buy]');
       const removeBtn = card.querySelector('[data-remove]');
-      if (buyBtn) buyBtn.disabled = GAME_STATE.credits < def.cost;
+      const capacityOk = PURCHASE_SYSTEM.canBuyDueToCapacity(type).ok;
+      if (buyBtn) buyBtn.disabled = GAME_STATE.credits < def.cost || !capacityOk;
       if (removeBtn) removeBtn.disabled = count <= 0;
     }
     el['btn-purchase-next'].disabled = PURCHASE_SYSTEM.getTotalCount() < 1;
@@ -2679,7 +2952,10 @@ const UI_SYSTEM = {
       const isSelected = battle.selectedUnitId === infoUnit.id;
       const pct = Math.round((infoUnit.hp / infoUnit.maxHp) * 100);
       const hpClass = pct > 50 ? '' : (pct > 25 ? ' mid' : ' low');
-      const targetText = def.targets.includes('ground') ? '地面單位' : '空中單位';
+      const targetText = def.targets.includes('ground') && def.targets.includes('air')
+        ? '地面及空中'
+        : (def.targets.includes('ground') ? '地面單位' : '空中單位');
+      const airAttackText = typeof def.airAttack === 'number' ? `（對空攻擊 ${def.airAttack}）` : '';
       const layerText = infoUnit.layer === 'air' ? '空中層' : '地面層';
       let statusText = '';
       if (isOwn) {
@@ -2687,7 +2963,6 @@ const UI_SYSTEM = {
         const moveState = infoUnit.movedThisTurn ? '已移動' : '可移動';
         const attacksLeft = Math.max(0, def.maxAttacks - infoUnit.attacksThisTurn);
         statusText = `本回合：${moveState}・可攻擊 ${attacksLeft}/${attackLimit} 次`;
-        if (infoUnit.type === 'artillery' && infoUnit.movedThisTurn) statusText += '（大炮移動後不能攻擊）';
       }
       const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(infoUnit);
       const terrainName = TERRAIN_SYSTEM.getTerrainName(infoUnit.col, infoUnit.row);
@@ -2713,7 +2988,7 @@ const UI_SYSTEM = {
             <div><span>射程</span><b>${def.range}</b></div>
             <div><span>層級</span><b>${infoUnit.layer === 'air' ? '空中' : '地面'}</b></div>
           </div>
-          <div class="unit-meta">可攻擊目標：${targetText}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
+          <div class="unit-meta">可攻擊目標：${targetText}${airAttackText} ・ 移動半徑 ${def.move}・攻擊半徑 ${def.range}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
         </div>
       `;
     }
@@ -2906,7 +3181,7 @@ const GAME_CONTROLLER = {
           UI_SYSTEM.setMessage('deploy', res.reason, 'error');
         }
       } else {
-        UI_SYSTEM.setMessage('deploy', '此格無法部署：需位於左側部署區、符合地形限制，且同層未被佔用。', 'error');
+        UI_SYSTEM.setMessage('deploy', '此格無法部署：需位於最下方部署區、符合地形限制，且同層未被佔用。', 'error');
       }
     } else if (clicked) {
       const name = UNIT_TYPES[clicked.type].name;
@@ -3004,7 +3279,7 @@ const GAME_CONTROLLER = {
       battle.selectedUnitId = clicked.id;
       battle.infoUnitId = clicked.id;
       battle.mode = 'both';
-      UI_SYSTEM.setMessage('battle', battle.ap > 0 ? '選擇移動格（綠色）或攻擊目標（紅色標記）。' : 'AP 已用完，請結束回合。', 'info');
+      UI_SYSTEM.setMessage('battle', battle.ap > 0 ? '已選擇：綠色＝移動半徑，淡紅色＝攻擊半徑，紅色標記＝可攻擊目標。' : 'AP 已用完，請結束回合。', 'info');
     } else if (clicked && clicked.side === 'blue') {
       battle.infoUnitId = clicked.id;
       UI_SYSTEM.setMessage('battle', '敵方單位資料。請先選擇己方單位再行動。', 'info');
