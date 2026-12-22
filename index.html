@@ -470,13 +470,13 @@
           <button type="button" id="btn-end-turn" class="btn primary">結束回合</button>
         </div>
         <p id="battle-msg" class="msg info" aria-live="polite"></p>
-        <p class="hint">選擇單位後：綠色格＝移動半徑；淡紅色範圍＝對地攻擊半徑；淡橙色虛線範圍＝對空攻擊半徑（射程依目標類型而定）；紅色標記＝可攻擊目標。左上角「重新開始」可隨時重開新一局。</p>
+        <p class="hint">選擇單位後：綠色格＝移動半徑；淡紅色範圍＝對地攻擊半徑；淡橙色虛線範圍＝對空攻擊半徑（射程依目標類型而定）；紅色標記＝可攻擊目標。大炮對地攻擊若路線中間有森林格，會顯示斜線陰影區域並無法攻擊（對空不受影響）。左上角「重新開始」可隨時重開新一局。</p>
         <details id="panel-legend" class="legend">
           <summary>地形圖例與顏色提示</summary>
           <div id="legend-grid" class="legend-grid"></div>
           <div class="legend-notes">
             紅軍＝玩家（最下方部署區）；藍軍＝AI（最上方部署區）。<br>
-            綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位。<br>
+            綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位；灰色斜線陰影＝大炮對地火力被中間森林阻擋的區域。<br>
             每格只可容納 1 個單位（地面與空中不可同格）。所有兵種均可攻擊敵方戰機，對空攻擊不受地形減傷影響。<br>
             攻擊路線上有其他敵軍時，只能攻擊路線上的第一個敵人，後方敵人會被阻擋（己方單位不阻擋）。<br>
             行動點（AP）用完後會自動結束回合。
@@ -631,7 +631,8 @@ const UNIT_TYPES = {
     move: 1,
     layer: 'ground', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: true,
-    desc: '遠距離對地攻擊 90（射程 7）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。'
+    forestBlocksGroundAttack: true, // 大炮對地攻擊需要 Line of Sight：中間有森林格則阻擋
+    desc: '遠距離對地攻擊 90（射程 7）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
   },
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
@@ -1534,8 +1535,44 @@ const COMBAT_SYSTEM = {
     const range = this.getRangeForTarget(attacker.type, target.layer);
     if (range == null) return `${def.name}無法攻擊該目標。`;
     if (HEX_GRID.distance(attacker, target) > range) return '目標不在射程內。';
+    // 大炮對地攻擊 Line of Sight：只檢查攻擊者與目標之間的中間格是否有森林
+    if (def.forestBlocksGroundAttack && target.layer === 'ground') {
+      if (this.getForestBlockingTileOnLine(attacker.col, attacker.row, target.col, target.row)) {
+        return '森林阻擋火力';
+      }
+    }
     if (this.getBlockingEnemy(attacker, target)) return '攻擊路線被前方敵軍阻擋，只能攻擊路線上的第一個敵人。';
     return null;
+  },
+  // 大炮對地 LOS：回傳攻擊者與目標之間第一個森林格（不計攻擊者所在格及目標所在格）
+  getForestBlockingTileOnLine(fromCol, fromRow, targetCol, targetRow) {
+    if (fromCol === targetCol && fromRow === targetRow) return null;
+    const line = HEX_GRID.lineTiles({ col: fromCol, row: fromRow }, { col: targetCol, row: targetRow });
+    for (const p of line) {
+      if ((p.col === fromCol && p.row === fromRow) || (p.col === targetCol && p.row === targetRow)) continue;
+      const tile = MAP_SYSTEM.getTile(p.col, p.row);
+      if (tile && tile.terrain === 'forest') return { col: tile.col, row: tile.row };
+    }
+    return null;
+  },
+  isForestBlockingGroundLine(unitOrType, targetLayer, fromCol, fromRow, targetCol, targetRow) {
+    const def = UNIT_TYPES[this._typeOf(unitOrType)];
+    if (!def || !def.forestBlocksGroundAttack || targetLayer !== 'ground') return false;
+    return this.getForestBlockingTileOnLine(fromCol, fromRow, targetCol, targetRow) !== null;
+  },
+  // 顯示用：大炮完整對地射程內，被中間森林格阻擋的目標格
+  getForestBlockedTilesForArtillery(unit) {
+    const def = unit ? UNIT_TYPES[unit.type] : null;
+    if (!def || !def.forestBlocksGroundAttack) return [];
+    const result = [];
+    for (const tile of MAP_SYSTEM.allTiles()) {
+      const d = HEX_GRID.distance(unit, tile);
+      if (d <= 0 || d > def.range) continue;
+      if (this.getForestBlockingTileOnLine(unit.col, unit.row, tile.col, tile.row)) {
+        result.push({ col: tile.col, row: tile.row });
+      }
+    }
+    return result;
   },
   // 攻擊路線阻擋：由起點往目標的直線格中，第一個（最接近攻擊者）的敵軍
   getBlockingEnemyOnLine(fromCol, fromRow, targetCol, targetRow, attackerSide) {
@@ -1666,6 +1703,7 @@ const AI_SYSTEM = {
     return targetInfos.some(info => {
       const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, info.target.layer);
       if (range == null) return false;
+      if (COMBAT_SYSTEM.isForestBlockingGroundLine(unit.type, info.target.layer, col, row, info.target.col, info.target.row)) return false;
       if (COMBAT_SYSTEM.getBlockingEnemyOnLine(col, row, info.target.col, info.target.row, unit.side)) return false;
       return HEX_GRID.distanceCols(col, row, info.target.col, info.target.row) <= range;
     });
@@ -1679,7 +1717,8 @@ const AI_SYSTEM = {
       const tdef = UNIT_TYPES[t.type];
       const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, t.layer);
       if (range == null) continue;
-      // 攻擊路線被前方敵軍阻擋的目標不視為可攻擊目標
+      // 大炮對地 LOS 被森林阻擋，或攻擊路線被前方敵軍阻擋的目標，不視為可攻擊目標
+      if (COMBAT_SYSTEM.isForestBlockingGroundLine(unit.type, t.layer, col, row, t.col, t.row)) continue;
       if (COMBAT_SYSTEM.getBlockingEnemyOnLine(col, row, t.col, t.row, unit.side)) continue;
       const hexDist = HEX_GRID.distanceCols(col, row, t.col, t.row);
       const pathDistRaw = info.field[tileId];
@@ -2076,6 +2115,33 @@ const RENDER_SYSTEM = {
     ctx.restore();
   },
 
+  // 大炮 LOS：被中間森林格阻擋的區域（深色底＋淺色斜線）
+  _drawForestBlockedTile(col, row) {
+    const ctx = this.ctx;
+    const S = CONFIG.HEX_SIZE;
+    const c = HEX_GRID.tileToWorld(col, row);
+    const r = S - 2.4;
+    ctx.save();
+    this._hexPath(c.x, c.y, r);
+    ctx.fillStyle = 'rgba(24, 30, 38, 0.42)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232, 238, 244, 0.50)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // 將斜線限制在六角格內
+    this._hexPath(c.x, c.y, r);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(240, 245, 250, 0.42)';
+    ctx.lineWidth = 2.2;
+    for (let off = -S * 1.5; off <= S * 1.5; off += S * 0.42) {
+      ctx.beginPath();
+      ctx.moveTo(c.x - S + off, c.y - S);
+      ctx.lineTo(c.x + S + off, c.y + S);
+      ctx.stroke();
+    }
+    ctx.restore();
+  },
+
   _drawUnitToken(unit, now, selectedId, attackSet) {
     const ctx = this.ctx;
     const S = CONFIG.HEX_SIZE;
@@ -2368,7 +2434,14 @@ const RENDER_SYSTEM = {
           const groundRange = canGround ? def.range : null;
           const airRange = canAir ? def.airRange : null;
           const sameRange = canGround && canAir && groundRange === airRange;
-          // 實際可攻擊敵人所在的格：更強的紅色 + 目標紅圈
+          // 大炮對地 LOS：顯示完整射程內被中間森林格阻擋的區域
+          if (def.forestBlocksGroundAttack) {
+            const blockedTiles = COMBAT_SYSTEM.getForestBlockedTilesForArtillery(selectedUnit);
+            for (const bt of blockedTiles) {
+              this._drawForestBlockedTile(bt.col, bt.row);
+            }
+          }
+          // 實際可攻擊敵人所在的格：更強的紅色 + 目標紅圈（已排除森林／敵軍阻擋）
           for (const a of attacks) {
             this._drawTileOverlay(a.col, a.row, `rgba(231, 76, 60, ${0.26 + 0.10 * pulse})`, CONFIG.COLORS.attackStroke, 2.6, 2);
           }
@@ -2711,6 +2784,7 @@ const UI_SYSTEM = {
         <li>傷害公式：<b>基礎攻擊力 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7（受到傷害 -30%）；其他地形及單位沒有地形防禦加成。戰機不受地形防禦加成影響。</li>
         <li><b>所有兵種都可以攻擊敵方戰機</b>（每次對空攻擊消耗 1 AP，攻擊次數限制與對地攻擊共用）。對空基礎傷害：步兵 ${UNIT_TYPES.infantry.airAttack}、坦克 ${UNIT_TYPES.tank.airAttack}、大炮 ${UNIT_TYPES.artillery.airAttack}、戰機 ${UNIT_TYPES.aircraft.airAttack}、防空車 ${UNIT_TYPES.antiAir.airAttack}。對空射程：步兵 ${UNIT_TYPES.infantry.airRange}、坦克 ${UNIT_TYPES.tank.airRange}、大炮 ${UNIT_TYPES.artillery.airRange}、戰機 ${UNIT_TYPES.aircraft.airRange}、防空車 ${UNIT_TYPES.antiAir.airRange}。</li>
         <li>對地攻擊力：步兵 ${UNIT_TYPES.infantry.attack}（射程 ${UNIT_TYPES.infantry.range}）、坦克 ${UNIT_TYPES.tank.attack}（射程 ${UNIT_TYPES.tank.range}）、大炮 ${UNIT_TYPES.artillery.attack}（射程 ${UNIT_TYPES.artillery.range}）、戰機 ${UNIT_TYPES.aircraft.attack}（射程 ${UNIT_TYPES.aircraft.range}）；防空車不能攻擊地面單位。對空攻擊不受地形減傷影響。</li>
+        <li><b>大炮對地 Line of Sight（森林阻擋）：</b>大炮對地攻擊只可攻擊完整 7 格射程內、且攻擊者與目標之間的<b>中間格</b>沒有森林的敵人。目標本身位於森林、或攻擊者本身位於森林，都不會直接被判定為阻擋（只檢查中間格）。被森林阻擋的攻擊不合法、不扣 AP、不造成傷害，訊息顯示「森林阻擋火力」。大炮對空攻擊（射程 ${UNIT_TYPES.artillery.airRange}）不受森林阻擋；其他兵種及戰機／防空車的攻擊規則維持不變。</li>
       </ul>
       <h3>兵種數值（HP 已按目前 HP 倍率 ×${s.hpMultiplier} 計算）</h3>
       <div class="table-wrap"><table>
@@ -2727,7 +2801,7 @@ const UI_SYSTEM = {
       <ul>
         <li><b>滑鼠：</b>點擊選擇單位／目標格；按住拖動地圖；滾輪縮放；右上角按鈕可放大、縮小、重設畫面；左上角「重新開始」可隨時重開新一局。</li>
         <li><b>手機／平板：</b>點擊選擇單位與目標格；單指拖動地圖；雙指縮放；拖動或縮放不會誤觸移動。</li>
-        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍。</li>
+        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍。選擇<b>大炮</b>時會顯示完整 7 格對地理論射程、被中間森林格阻擋的灰色斜線區域，以及仍可合法攻擊的紅色標記敵軍。</li>
         <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、攻擊半徑淡紅色、可攻擊目標紅色標記、已選擇單位黃色邊框。地形顏色：平原淺綠、森林深綠、河流鮮藍、橋樑橙棕。</li>
       </ul>
       <h3>AI 行動原則</h3>
@@ -3214,7 +3288,7 @@ const UI_SYSTEM = {
             <div><span>對地射程</span><b>${groundRange}</b></div>
             <div><span>對空射程</span><b>${airRange}</b></div>
           </div>
-          <div class="unit-meta">層級：${infoUnit.layer === 'air' ? '空中' : '地面'}・移動半徑 ${def.move}・可攻擊目標：${targetText}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
+          <div class="unit-meta">層級：${infoUnit.layer === 'air' ? '空中' : '地面'}・移動半徑 ${def.move}・可攻擊目標：${targetText}${def.forestBlocksGroundAttack ? '・對地攻擊會被中間森林格阻擋（對空不受影響）' : ''}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
         </div>
       `;
     }
