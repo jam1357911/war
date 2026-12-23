@@ -1742,6 +1742,14 @@ const TURN_SYSTEM = {
 /* =========================================================================
    AI_SYSTEM —— Rule-Based AI 決策
    ========================================================================= */
+// AI 深度思考設定（集中在這裡方便調整思考深度與搜尋廣度）
+const AI_SETTINGS = {
+  searchDepth: 4, // 以行動步數計：4 步 ≈ AI 回合 + 對手回合（一整個回合的來回推演）
+  root: { maxAttacks: 10, maxMoves: 8, movesPerUnit: 2 },
+  node: { maxAttacks: 5, maxMoves: 3, movesPerUnit: 1 },
+  maxNodes: 1800
+};
+
 const AI_SYSTEM = {
   // 地形距離場：回傳每個可通行地格到目標格的最短步數（用於接近路線，會繞過河流／森林等）
   _distanceField(unitType, targetCol, targetRow) {
@@ -1908,15 +1916,360 @@ const AI_SYSTEM = {
     }
     return best;
   },
+  // ===== 深度思考搜尋（沿用同一套合法行動規則，不作弊） =====
+  _plan: null,
+  _ctx: null,
+
+  clearPlan() {
+    this._plan = null;
+  },
+
+  _cloneSimFromGame() {
+    return {
+      units: GAME_STATE.units.map(u => Object.assign({}, u, { anim: null })),
+      battle: { turn: GAME_STATE.battle.turn, side: GAME_STATE.battle.side, ap: GAME_STATE.battle.ap }
+    };
+  },
+  _cloneSim(sim) {
+    return {
+      units: sim.units.map(u => Object.assign({}, u)),
+      battle: { turn: sim.battle.turn, side: sim.battle.side, ap: sim.battle.ap }
+    };
+  },
+  _withSim(sim, fn) {
+    const savedUnits = GAME_STATE.units;
+    const savedBattle = GAME_STATE.battle;
+    const savedPhase = GAME_STATE.phase;
+    const savedGameOver = GAME_STATE.gameOver;
+    GAME_STATE.units = sim.units;
+    GAME_STATE.battle = sim.battle;
+    GAME_STATE.phase = 'BATTLE';
+    GAME_STATE.gameOver = null;
+    try {
+      return fn();
+    } finally {
+      GAME_STATE.units = savedUnits;
+      GAME_STATE.battle = savedBattle;
+      GAME_STATE.phase = savedPhase;
+      GAME_STATE.gameOver = savedGameOver;
+    }
+  },
+  _simSignature(sim) {
+    const parts = [sim.battle.turn, sim.battle.side, sim.battle.ap];
+    for (const u of sim.units) {
+      if (u.hp <= 0) continue;
+      parts.push(u.id, u.side, u.type, u.col, u.row, Math.round(u.hp), u.movedThisTurn ? 1 : 0, u.attacksThisTurn);
+    }
+    return parts.join('|');
+  },
+  _stateSignature() {
+    return this._simSignature({ units: GAME_STATE.units, battle: GAME_STATE.battle });
+  },
+  _cleanAction(action) {
+    if (!action) return null;
+    if (action.type === 'attack') return { type: 'attack', attackerId: action.attackerId, targetId: action.targetId };
+    return { type: 'move', unitId: action.unitId, col: action.col, row: action.row };
+  },
+  _isActionLegalNow(action, side) {
+    if (!action) return false;
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== side || GAME_STATE.battle.ap < 1) return false;
+    if (action.type === 'attack') {
+      const atk = UNIT_SYSTEM.getUnitById(action.attackerId);
+      const tgt = UNIT_SYSTEM.getUnitById(action.targetId);
+      return !!(atk && tgt && COMBAT_SYSTEM.getAttackReason(atk, tgt) === null);
+    }
+    if (action.type === 'move') {
+      const unit = UNIT_SYSTEM.getUnitById(action.unitId);
+      if (!unit) return false;
+      return MOVEMENT_SYSTEM.getValidMoves(unit).some(m => m.col === action.col && m.row === action.row);
+    }
+    return false;
+  },
+  _simEndTurn(sim) {
+    const nextSide = sim.battle.side === 'red' ? 'blue' : 'red';
+    sim.battle.side = nextSide;
+    sim.battle.ap = CONFIG.AP_PER_TURN;
+    if (nextSide === 'red') sim.battle.turn += 1;
+    for (const u of sim.units) {
+      if (u.side === nextSide) {
+        u.movedThisTurn = false;
+        u.attacksThisTurn = 0;
+      }
+    }
+  },
+  _applySimAction(sim, action) {
+    if (!action) return;
+    if (action.type === 'attack') {
+      const attacker = sim.units.find(u => u.id === action.attackerId);
+      const target = sim.units.find(u => u.id === action.targetId);
+      if (!attacker || !target) return;
+      const dmg = COMBAT_SYSTEM.calcDamage(attacker, target);
+      target.hp = Math.max(0, target.hp - dmg);
+      attacker.attacksThisTurn += 1;
+      sim.battle.ap -= 1;
+      if (target.hp <= 0) {
+        const idx = sim.units.indexOf(target);
+        if (idx >= 0) sim.units.splice(idx, 1);
+      }
+    } else if (action.type === 'move') {
+      const unit = sim.units.find(u => u.id === action.unitId);
+      if (!unit) return;
+      unit.col = action.col;
+      unit.row = action.row;
+      unit.movedThisTurn = true;
+      sim.battle.ap -= 1;
+    }
+    if (sim.battle.ap <= 0) this._simEndTurn(sim);
+  },
+  _distanceFieldCached(unitType, col, row) {
+    if (!this._ctx) return this._distanceField(unitType, col, row);
+    const key = unitType + ':' + col + ',' + row;
+    let field = this._ctx.fieldCache.get(key);
+    if (!field) {
+      field = this._distanceField(unitType, col, row);
+      this._ctx.fieldCache.set(key, field);
+    }
+    return field;
+  },
+  // 移動候選快速排序分（只用於剪枝排序；合法性仍由 MOVEMENT/COMBAT 規則決定）
+  _quickMoveOrder(unit, destCol, destRow, apAfter, targetInfos) {
+    const def = UNIT_TYPES[unit.type];
+    const tileId = MAP_SYSTEM.tileIndex(destCol, destRow);
+    let best = -Infinity;
+    for (const info of targetInfos) {
+      const t = info.target;
+      const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, t.layer);
+      if (range == null) continue;
+      const hexDist = HEX_GRID.distanceCols(destCol, destRow, t.col, t.row);
+      const pathDistRaw = info.field[tileId];
+      const pathDist = pathDistRaw < 0 ? 999 : pathDistRaw;
+      let s = -Math.max(0, pathDist - range) * 20 - hexDist * 2;
+      if (hexDist <= range) {
+        const blocked = COMBAT_SYSTEM.isForestBlockingGroundLine(unit.type, t.layer, destCol, destRow, t.col, t.row) ||
+          COMBAT_SYSTEM.getBlockingEnemyOnLine(destCol, destRow, t.col, t.row, unit.side) !== null;
+        if (!blocked && def.canAttackAfterMove && apAfter >= 1 && unit.attacksThisTurn < def.maxAttacks) {
+          const dmg = COMBAT_SYSTEM.calcDamage(unit, t);
+          const killed = dmg >= t.hp;
+          const adv = COMBAT_SYSTEM.getMatchupKind(unit.type, t.type) === 'advantage';
+          s += 1000 + dmg * 3 + (killed ? 2000 : 0) + (adv ? 300 : 0) + this._targetThreat(t) * 0.3 - hexDist * 2;
+        } else {
+          s += 100;
+        }
+      }
+      if (s > best) best = s;
+    }
+    return best;
+  },
+  // 產生合法行動（全部合法攻擊 + 經排序剪枝的候選移動），規則與玩家完全一致
+  _generateActions(sim, side, limits) {
+    return this._withSim(sim, () => {
+      const attacks = [];
+      const moves = [];
+      const sideUnits = sim.units.filter(u => u.side === side && u.hp > 0);
+      const enemies = sim.units.filter(u => u.side !== side && u.hp > 0);
+      const apAfter = sim.battle.ap - 1;
+      for (const unit of sideUnits) {
+        const def = UNIT_TYPES[unit.type];
+        for (const target of enemies) {
+          if (!def.targets.includes(target.layer)) continue;
+          const p = COMBAT_SYSTEM.getAttackPreview(unit, target);
+          if (!p.legal) continue;
+          const killed = p.damage >= target.hp;
+          const adv = p.matchupKind === 'advantage';
+          const threat = this._targetThreat(target);
+          const order = (killed ? 1e7 : 0) + (adv ? 1e6 : 0) + Math.min(5000, threat) * 10 + p.damage * 100 + (target.maxHp - target.hp) * 0.1;
+          attacks.push({ type: 'attack', side, attackerId: unit.id, targetId: target.id, _order: order });
+        }
+        if (limits.maxMoves > 0) {
+          const tgtList = enemies.filter(e => def.targets.includes(e.layer));
+          if (!tgtList.length) continue;
+          const validMoves = MOVEMENT_SYSTEM.getValidMoves(unit);
+          if (!validMoves.length) continue;
+          const targetInfos = tgtList.map(t => ({ target: t, field: this._distanceFieldCached(unit.type, t.col, t.row) }));
+          const unitMoves = [];
+          for (const m of validMoves) {
+            const sc = this._quickMoveOrder(unit, m.col, m.row, apAfter, targetInfos);
+            if (sc === -Infinity) continue;
+            unitMoves.push({ type: 'move', side, unitId: unit.id, col: m.col, row: m.row, _order: sc });
+          }
+          unitMoves.sort((a, b) => b._order - a._order);
+          const take = Math.min(limits.movesPerUnit, unitMoves.length);
+          for (let i = 0; i < take; i++) moves.push(unitMoves[i]);
+        }
+      }
+      attacks.sort((a, b) => b._order - a._order);
+      moves.sort((a, b) => b._order - a._order);
+      const result = [];
+      const maxA = Math.max(0, limits.maxAttacks);
+      for (let i = 0; i < Math.min(maxA, attacks.length); i++) result.push(attacks[i]);
+      const seen = new Set();
+      let moveCount = 0;
+      for (const m of moves) {
+        if (moveCount >= limits.maxMoves) break;
+        const key = m.unitId + ':' + m.col + ',' + m.row;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(m);
+        moveCount++;
+      }
+      return result;
+    });
+  },
+  // 局面評估：兵力價值（含剩餘 HP 比例）、雙方潛在攻擊威脅、接戰距離
+  _evaluateState(sim, rootSide) {
+    let rootAlive = 0, oppAlive = 0;
+    for (const u of sim.units) {
+      if (u.hp <= 0) continue;
+      if (u.side === rootSide) rootAlive++; else oppAlive++;
+    }
+    if (oppAlive === 0) return 10000000;
+    if (rootAlive === 0) return -10000000;
+    return this._withSim(sim, () => {
+      let score = 0;
+      const oppSide = rootSide === 'red' ? 'blue' : 'red';
+      for (const u of sim.units) {
+        if (u.hp <= 0) continue;
+        const sign = u.side === rootSide ? 1 : -1;
+        const hpRatio = Math.max(0, Math.min(1, u.hp / u.maxHp));
+        score += sign * UNIT_TYPES[u.type].cost * (0.35 + 0.65 * hpRatio);
+      }
+      let threatDiff = 0;
+      let posDiff = 0;
+      for (const side of [rootSide, oppSide]) {
+        const sign = side === rootSide ? 1 : -1;
+        for (const u of sim.units) {
+          if (u.hp <= 0 || u.side !== side) continue;
+          const def = UNIT_TYPES[u.type];
+          let bestThreat = 0;
+          let nearest = Infinity;
+          for (const e of sim.units) {
+            if (e.hp <= 0 || e.side === side) continue;
+            if (!def.targets.includes(e.layer)) continue;
+            const range = COMBAT_SYSTEM.getRangeForTarget(u.type, e.layer);
+            if (range == null) continue;
+            const d = HEX_GRID.distance(u, e);
+            if (d > range) {
+              if (d < nearest) nearest = d;
+              continue;
+            }
+            const forestBlocked = COMBAT_SYSTEM.isForestBlockingGroundLine(u.type, e.layer, u.col, u.row, e.col, e.row);
+            const enemyBlocked = COMBAT_SYSTEM.getBlockingEnemyOnLine(u.col, u.row, e.col, e.row, side) !== null;
+            const blocked = forestBlocked || enemyBlocked;
+            const effDist = d + (blocked ? 1.5 : 0);
+            if (effDist < nearest) nearest = effDist;
+            if (!blocked) {
+              const dmg = COMBAT_SYSTEM.calcDamage(u, e);
+              if (dmg > bestThreat) bestThreat = dmg;
+            }
+          }
+          threatDiff += sign * bestThreat;
+          if (nearest < Infinity) posDiff += sign * Math.max(-6, 10 - nearest);
+        }
+      }
+      // 兵力價值為主；潛在威脅及接戰距離為輔（避免為咗保留未來威脅而放棄當前擊殺）
+      score += threatDiff * 0.12 + posDiff * 0.25;
+      return score;
+    });
+  },
+  // Alpha-Beta 搜尋：深度以行動步數計（預設 4 步 ≈ 雙方各一回合）
+  _search(sim, depth, alpha, beta, rootSide, passes) {
+    const ctx = this._ctx;
+    const oppSide = rootSide === 'red' ? 'blue' : 'red';
+    if (ctx) {
+      if (ctx.aborted) return { score: this._evaluateState(sim, rootSide), line: [] };
+      ctx.nodes++;
+      // 以固定節點上限保持搜尋結果穩定（不依賴時間，避免同一局面因電腦速度出現不同決策）
+      if (ctx.nodes > AI_SETTINGS.maxNodes) {
+        ctx.aborted = true;
+        return { score: this._evaluateState(sim, rootSide), line: [] };
+      }
+    }
+    let rootAlive = 0, oppAlive = 0;
+    for (const u of sim.units) {
+      if (u.hp <= 0) continue;
+      if (u.side === rootSide) rootAlive++; else oppAlive++;
+    }
+    if (oppAlive === 0) return { score: 10000000 + depth * 1000, line: [] };
+    if (rootAlive === 0) return { score: -10000000 - depth * 1000, line: [] };
+    if (depth <= 0) return { score: this._evaluateState(sim, rootSide), line: [] };
+
+    const side = sim.battle.side;
+    const isMax = side === rootSide;
+    const limits = (depth === AI_SETTINGS.searchDepth) ? AI_SETTINGS.root : AI_SETTINGS.node;
+    const actions = this._generateActions(sim, side, limits);
+    if (!actions.length) {
+      if (passes >= 2) return { score: this._evaluateState(sim, rootSide), line: [] };
+      const next = this._cloneSim(sim);
+      this._simEndTurn(next);
+      return this._search(next, depth, alpha, beta, rootSide, passes + 1);
+    }
+    let bestScore = isMax ? -Infinity : Infinity;
+    let bestLine = null;
+    for (const action of actions) {
+      const next = this._cloneSim(sim);
+      this._applySimAction(next, action);
+      const res = this._search(next, depth - 1, alpha, beta, rootSide, 0);
+      const score = res.score;
+      if (bestLine === null || (isMax ? score > bestScore : score < bestScore)) {
+        bestScore = score;
+        bestLine = [action].concat(res.line);
+      }
+      if (isMax) { if (bestScore > alpha) alpha = bestScore; }
+      else { if (bestScore < beta) beta = bestScore; }
+      if (alpha >= beta) break;
+      if (ctx && ctx.aborted) break;
+    }
+    return { score: bestScore, line: bestLine || [] };
+  },
   chooseAction(side) {
     if (GAME_STATE.phase !== 'BATTLE') return null;
     if (GAME_STATE.battle.side !== side) return null;
     if (GAME_STATE.battle.ap <= 0) return null;
-    const attack = this.chooseAttack(side);
-    if (attack) return attack;
-    const move = this.chooseMove(side);
-    if (move) return move;
-    return null;
+
+    // 先使用本回合已規劃好的後續行動（以完整局面簽名驗證，狀態有變即重新規劃）
+    const sigNow = this._stateSignature();
+    if (this._plan && this._plan.side === side && this._plan.queue && this._plan.queue.length) {
+      const next = this._plan.queue[0];
+      if (next.expectSig === sigNow && this._isActionLegalNow(next.action, side)) {
+        this._plan.queue.shift();
+        const act = this._cleanAction(next.action);
+        if (!this._plan.queue.length) this._plan = null;
+        return act;
+      }
+      this._plan = null;
+    }
+
+    this._plan = null;
+    const ctx = { nodes: 0, start: Date.now(), fieldCache: new Map(), aborted: false };
+    this._ctx = ctx;
+    let result;
+    try {
+      const sim = this._cloneSimFromGame();
+      result = this._search(sim, AI_SETTINGS.searchDepth, -Infinity, Infinity, side, 0);
+    } finally {
+      this._ctx = null;
+    }
+    if (!result || !result.line || !result.line.length) return null;
+    const rootLine = result.line;
+    if (rootLine[0].side !== side) return null;
+    const rootActions = [];
+    for (const a of rootLine) {
+      if (a.side !== side) break;
+      rootActions.push(a);
+    }
+    if (!rootActions.length) return null;
+    const firstAction = this._cleanAction(rootActions[0]);
+    if (rootActions.length > 1) {
+      const queue = [];
+      const temp = this._cloneSimFromGame();
+      for (let i = 0; i < rootActions.length - 1; i++) {
+        this._applySimAction(temp, rootActions[i]);
+        if (temp.battle.side !== side) break;
+        queue.push({ action: rootActions[i + 1], expectSig: this._simSignature(temp) });
+      }
+      if (queue.length) this._plan = { side, queue };
+    }
+    return firstAction;
   }
 };
 
@@ -2919,7 +3272,7 @@ const UI_SYSTEM = {
         <li>點擊敵方單位查看資料時，若已選擇己方單位，會顯示預計傷害、克制優勢（×2.0）／克制劣勢（×0.5）標籤及傷害組成；若火力被阻擋或射程不足，會顯示原有阻擋／不合法原因。</li>
       </ul>
       <h3>AI 行動原則</h3>
-      <p>AI 與玩家使用同一套規則及行動判定：優先擊殺可消滅的目標、選擇較有價值的攻擊目標、無法攻擊時才尋找合適位置移動、優先接近自己能攻擊的兵種，並避免無意義來回移動；無法行動時結束回合。</p>
+      <p>AI 與玩家使用同一套規則及行動判定，並以 Alpha-Beta 深度搜尋推演多步行動（預設 4 步行動 ≈ 雙方各一回合的來回）：會考慮移動後攻擊、連續攻擊、對手反擊及兵種克制，按實際預計傷害評估；目標優先順序為 1）可直接消滅的目標 2）具有克制優勢的目標 3）威脅較高的目標 4）其他合法目標。AI 必須遵守射程、森林／敵軍火力阻擋、AP、每回合攻擊次數、森林與地形限制；無法行動時結束回合。</p>
     `;
   },
 
@@ -3181,6 +3534,7 @@ const UI_SYSTEM = {
 
   startNewGame() {
     if (typeof GAME_CONTROLLER !== 'undefined') GAME_CONTROLLER.clearAutoEnd();
+    if (typeof AI_SYSTEM !== 'undefined') AI_SYSTEM.clearPlan();
     GAME_STATE.ai.running = false;
     GAME_STATE.ai.token += 1;
     GAME_STATE.phase = 'ARMY_PURCHASE';
@@ -3209,6 +3563,7 @@ const UI_SYSTEM = {
 
   goMainMenu() {
     if (typeof GAME_CONTROLLER !== 'undefined') GAME_CONTROLLER.clearAutoEnd();
+    if (typeof AI_SYSTEM !== 'undefined') AI_SYSTEM.clearPlan();
     GAME_STATE.ai.running = false;
     GAME_STATE.ai.token += 1;
     GAME_STATE.phase = 'MAIN_MENU';
