@@ -482,7 +482,7 @@
           <button type="button" id="btn-end-turn" class="btn primary">結束回合</button>
         </div>
         <p id="battle-msg" class="msg info" aria-live="polite"></p>
-        <p class="hint">選擇單位後：綠色格＝移動半徑；淡紅色範圍＝對地攻擊半徑；淡橙色虛線範圍＝對空攻擊半徑（射程依目標類型而定）；紅色標記＝可攻擊目標。大炮對地攻擊若路線中間有森林格，會顯示斜線陰影區域並無法攻擊（對空不受影響）。左上角「重新開始」可隨時重開新一局。</p>
+        <p class="hint">選擇單位後：綠色格＝移動半徑；淡紅色範圍＝對地攻擊半徑；淡橙色虛線範圍＝對空攻擊半徑（射程依目標類型而定）；紅色標記＝可攻擊目標。每個單位每回合只可做一次動作（移動或攻擊）。大炮對地攻擊若路線中間有森林格，會顯示斜線陰影區域並無法攻擊（對空不受影響）。左上角「重新開始」可隨時重開新一局。</p>
         <details id="panel-legend" class="legend">
           <summary>地形圖例與顏色提示</summary>
           <div id="legend-grid" class="legend-grid"></div>
@@ -491,7 +491,7 @@
             綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位；灰色斜線陰影＝大炮對地火力被中間森林阻擋的區域。<br>
             每格只可容納 1 個單位（地面與空中不可同格）。所有兵種均可攻擊敵方戰機，對空攻擊不受地形減傷影響。<br>
             攻擊路線上有其他敵軍時，只能攻擊路線上的第一個敵人，後方敵人會被阻擋（己方單位不阻擋）。<br>
-            行動點（AP）用完後會自動結束回合。
+            每個回合每個單位只可做一次動作（移動或攻擊）；行動點（AP）用完後會自動結束回合。
           </div>
         </details>
       </div>
@@ -622,8 +622,8 @@ const UNIT_TYPES = {
     airAttack: 15, airRange: 2,
     move: 3,
     layer: 'ground', targets: ['ground', 'air'],
-    maxAttacks: 2, canAttackAfterMove: true,
-    desc: '可進入森林並利用森林減傷。對地攻擊 20（射程 2）；對空攻擊 15（射程 2）。'
+    maxAttacks: 1, canAttackAfterMove: false,
+    desc: '可進入森林並利用森林減傷。對地攻擊 20（射程 2）；對空攻擊 15（射程 2）。每回合只可做一次動作（移動或攻擊）。'
   },
   tank: {
     name: '坦克', en: 'Tank', short: '坦',
@@ -632,8 +632,8 @@ const UNIT_TYPES = {
     airAttack: 20, airRange: 3,
     move: 4,
     layer: 'ground', targets: ['ground', 'air'],
-    maxAttacks: 2, canAttackAfterMove: true,
-    desc: '高 HP、強大對地攻擊。不能進入森林。對地攻擊 100（射程 3）；對空攻擊 20（射程 3）。'
+    maxAttacks: 1, canAttackAfterMove: false,
+    desc: '高 HP、強大對地攻擊。不能進入森林。對地攻擊 100（射程 3）；對空攻擊 20（射程 3）。每回合只可做一次動作（移動或攻擊）。'
   },
   artillery: {
     name: '大炮', en: 'Artillery', short: '炮',
@@ -642,9 +642,9 @@ const UNIT_TYPES = {
     airAttack: 15, airRange: 3,
     move: 1,
     layer: 'ground', targets: ['ground', 'air'],
-    maxAttacks: 1, canAttackAfterMove: true,
+    maxAttacks: 1, canAttackAfterMove: false,
     forestBlocksGroundAttack: true, // 大炮對地攻擊需要 Line of Sight：中間有森林格則阻擋
-    desc: '遠距離對地攻擊 90（射程 6）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
+    desc: '遠距離對地攻擊 90（射程 6）；對空攻擊 15（射程 3）。每回合只可做一次動作（移動或攻擊）。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
   },
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
@@ -653,8 +653,8 @@ const UNIT_TYPES = {
     airAttack: 60, airRange: 4,
     move: 8,
     layer: 'air', targets: ['ground', 'air'],
-    maxAttacks: 1, canAttackAfterMove: true,
-    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 2）；對空攻擊 60（射程 4），每回合最多攻擊 1 次。'
+    maxAttacks: 1, canAttackAfterMove: false,
+    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 2）；對空攻擊 60（射程 4）。每回合只可做一次動作（移動或攻擊）。'
   },
   antiAir: {
     name: '防空車', en: 'Anti-Air', short: '防',
@@ -663,8 +663,8 @@ const UNIT_TYPES = {
     airAttack: 70, airRange: 5,
     move: 3,
     layer: 'ground', targets: ['air'],
-    maxAttacks: 2, canAttackAfterMove: true,
-    desc: '專門對空：對空攻擊 70（射程 5），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。'
+    maxAttacks: 1, canAttackAfterMove: false,
+    desc: '專門對空：對空攻擊 70（射程 5），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。每回合只可做一次動作（移動或攻擊）。'
   }
 };
 
@@ -1135,6 +1135,7 @@ const UNIT_SYSTEM = {
       maxHp,
       movedThisTurn: false,
       attacksThisTurn: 0,
+      actedThisTurn: false, // 每個回合每個單位只可做一次動作（移動或攻擊）
       anim: null,
       aiOldPos: null,
       aiTurnStart: null
@@ -1174,6 +1175,7 @@ const UNIT_SYSTEM = {
       if (u.side === side) {
         u.movedThisTurn = false;
         u.attacksThisTurn = 0;
+        u.actedThisTurn = false;
       }
     }
   },
@@ -1480,8 +1482,10 @@ const MOVEMENT_SYSTEM = {
     if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
     if (!GAME_STATE.units.includes(unit)) return { ok: false, reason: '單位不存在。' };
     if (GAME_STATE.battle.side !== unit.side) return { ok: false, reason: '尚未輪到該陣營行動。' };
+    if (unit.actedThisTurn || unit.movedThisTurn || unit.attacksThisTurn > 0) {
+      return { ok: false, reason: '此單位本回合已行動（每個單位每回合只可做一次動作）。' };
+    }
     if (GAME_STATE.battle.ap < 1) return { ok: false, reason: 'AP 不足，請結束回合。' };
-    if (unit.movedThisTurn) return { ok: false, reason: '此單位本回合已移動。' };
     return { ok: true };
   },
   getValidMoves(unit) {
@@ -1508,6 +1512,7 @@ const MOVEMENT_SYSTEM = {
     unit.col = col;
     unit.row = row;
     unit.movedThisTurn = true;
+    unit.actedThisTurn = true;
     GAME_STATE.battle.ap -= 1;
     return { ok: true, unit, apLeft: GAME_STATE.battle.ap };
   }
@@ -1596,10 +1601,13 @@ const COMBAT_SYSTEM = {
       if (attacker.type === 'antiAir') return '防空車只能攻擊戰機，不能攻擊地面單位。';
       return `${def.name}無法攻擊該目標。`;
     }
+    // 每個回合每個單位只可做一次動作（移動或攻擊）
+    if (attacker.actedThisTurn || attacker.movedThisTurn || attacker.attacksThisTurn > 0) {
+      return '此單位本回合已行動（每個單位每回合只可做一次動作）。';
+    }
     if (GAME_STATE.battle.ap < 1) return 'AP 不足，請結束回合。';
-    if (attacker.movedThisTurn && !def.canAttackAfterMove) return `${def.name}移動後不能攻擊。`;
     if (attacker.attacksThisTurn >= def.maxAttacks) {
-      return def.maxAttacks === 1 ? '此單位本回合已攻擊。' : '此單位本回合攻擊次數已達上限。';
+      return '此單位本回合已行動（每個單位每回合只可做一次動作）。';
     }
     const range = this.getRangeForTarget(attacker.type, target.layer);
     if (range == null) return `${def.name}無法攻擊該目標。`;
@@ -1680,6 +1688,7 @@ const COMBAT_SYSTEM = {
     const damage = this.calcDamage(attacker, target);
     target.hp = Math.max(0, target.hp - damage);
     attacker.attacksThisTurn += 1;
+    attacker.actedThisTurn = true;
     GAME_STATE.battle.ap -= 1; // 對地或對空攻擊每次均消耗 1 AP
 
     const killed = target.hp <= 0;
@@ -1958,7 +1967,7 @@ const AI_SYSTEM = {
     const parts = [sim.battle.turn, sim.battle.side, sim.battle.ap];
     for (const u of sim.units) {
       if (u.hp <= 0) continue;
-      parts.push(u.id, u.side, u.type, u.col, u.row, Math.round(u.hp), u.movedThisTurn ? 1 : 0, u.attacksThisTurn);
+      parts.push(u.id, u.side, u.type, u.col, u.row, Math.round(u.hp), u.movedThisTurn ? 1 : 0, u.attacksThisTurn, u.actedThisTurn ? 1 : 0);
     }
     return parts.join('|');
   },
@@ -1994,6 +2003,7 @@ const AI_SYSTEM = {
       if (u.side === nextSide) {
         u.movedThisTurn = false;
         u.attacksThisTurn = 0;
+        u.actedThisTurn = false;
       }
     }
   },
@@ -2006,6 +2016,7 @@ const AI_SYSTEM = {
       const dmg = COMBAT_SYSTEM.calcDamage(attacker, target);
       target.hp = Math.max(0, target.hp - dmg);
       attacker.attacksThisTurn += 1;
+      attacker.actedThisTurn = true;
       sim.battle.ap -= 1;
       if (target.hp <= 0) {
         const idx = sim.units.indexOf(target);
@@ -2017,6 +2028,7 @@ const AI_SYSTEM = {
       unit.col = action.col;
       unit.row = action.row;
       unit.movedThisTurn = true;
+      unit.actedThisTurn = true;
       sim.battle.ap -= 1;
     }
     if (sim.battle.ap <= 0) this._simEndTurn(sim);
@@ -2047,13 +2059,14 @@ const AI_SYSTEM = {
       if (hexDist <= range) {
         const blocked = COMBAT_SYSTEM.isForestBlockingGroundLine(unit.type, t.layer, destCol, destRow, t.col, t.row) ||
           COMBAT_SYSTEM.getBlockingEnemyOnLine(destCol, destRow, t.col, t.row, unit.side) !== null;
-        if (!blocked && def.canAttackAfterMove && apAfter >= 1 && unit.attacksThisTurn < def.maxAttacks) {
+        if (!blocked) {
+          // 本回合移動後不能再攻擊；此分數只用於下一回合潛在火力線的候選排序
           const dmg = COMBAT_SYSTEM.calcDamage(unit, t);
           const killed = dmg >= t.hp;
           const adv = COMBAT_SYSTEM.getMatchupKind(unit.type, t.type) === 'advantage';
-          s += 1000 + dmg * 3 + (killed ? 2000 : 0) + (adv ? 300 : 0) + this._targetThreat(t) * 0.3 - hexDist * 2;
+          s += 120 + dmg * 0.5 + (killed ? 120 : 0) + (adv ? 80 : 0) - hexDist * 2;
         } else {
-          s += 100;
+          s += 20 - hexDist * 2;
         }
       }
       if (s > best) best = s;
@@ -3233,18 +3246,19 @@ const UI_SYSTEM = {
         <li>每方每回合擁有 <b>2 AP</b>；移動一次消耗 1 AP、攻擊一次消耗 1 AP；查看資料、選擇單位、結束回合消耗 0 AP。剩餘 AP 不會保留。</li>
         <li><b>AP 用完後會自動結束回合</b>（玩家用完 2 AP 後自動輪到 AI；AI 用完 AP 後自動輪回玩家）。</li>
         <li>行動順序：紅軍回合 → 藍軍回合 → 紅軍回合……直到分出勝負。</li>
-        <li>每個單位每回合最多移動 1 次、最多攻擊 2 次（大炮與戰機最多攻擊 1 次）；可先移動後攻擊，也可先攻擊後移動。</li>
-        <li><b>大炮</b>移動後仍可攻擊，射程為 <b>${UNIT_TYPES.artillery.range}</b>；<b>戰機</b>每回合最多攻擊 1 次，並可攻擊敵方戰機。</li>
+        <li><b>每個回合，每個單位只可做一次動作：</b>每個單位每回合只能選擇「移動一次」或「攻擊一次」其中一項；移動後不能再攻擊，攻擊後不能再移動，同一單位亦不能在同一回合攻擊多於一次（所有兵種都一樣）。</li>
+        <li>每方仍有 2 AP，可用於兩個不同單位各做一次動作；已行動的單位本回合不能再次行動，剩餘 AP 不會保留。</li>
+        <li><b>大炮</b>對地射程為 <b>${UNIT_TYPES.artillery.range}</b>、對空射程為 <b>${UNIT_TYPES.artillery.airRange}</b>；<b>戰機</b>可攻擊地面及敵方戰機。</li>
       </ul>
       <h3>移動與攻擊規則</h3>
       <ul>
         <li>地面單位不能穿越或停留於其他地面單位所在格；戰機可飛越地形、地面部隊及敵軍，但不可停留於任何已被佔用的格子（每格只可容納 1 個單位）。</li>
         <li>第一版攻擊 100% 命中、無最小射程；只要目標在射程內、符合攻擊類型且有足夠 AP 即可攻擊。所有攻擊（對地及對空）均受攻擊路線阻擋規則限制。</li>
         <li><b>攻擊路線阻擋：</b>由攻擊者往目標的六角格直線上，若中間有其他敵軍，攻擊只能命中該路線上的<b>第一個敵人</b>，後方敵人會被前方敵軍阻擋；己方單位不會阻擋攻擊路線。前方的敵人被消滅後，後方敵人才會成為可攻擊目標。AI 亦使用相同規則。</li>
-        <li>傷害公式：<b>基礎攻擊力 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7（受到傷害 -30%）；其他地形及單位沒有地形防禦加成。戰機不受地形防禦加成影響。</li>
-        <li><b>所有兵種都可以攻擊敵方戰機</b>（每次對空攻擊消耗 1 AP，攻擊次數限制與對地攻擊共用）。對空基礎傷害：步兵 ${UNIT_TYPES.infantry.airAttack}、坦克 ${UNIT_TYPES.tank.airAttack}、大炮 ${UNIT_TYPES.artillery.airAttack}、戰機 ${UNIT_TYPES.aircraft.airAttack}、防空車 ${UNIT_TYPES.antiAir.airAttack}。對空射程：步兵 ${UNIT_TYPES.infantry.airRange}、坦克 ${UNIT_TYPES.tank.airRange}、大炮 ${UNIT_TYPES.artillery.airRange}、戰機 ${UNIT_TYPES.aircraft.airRange}、防空車 ${UNIT_TYPES.antiAir.airRange}。</li>
+        <li>傷害公式：<b>基礎攻擊力 × 兵種克制倍率 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7（受到傷害 -30%）；其他地形及單位沒有地形防禦加成。戰機不受地形防禦加成影響。</li>
+        <li><b>所有兵種都可以攻擊敵方戰機</b>（每次對空攻擊消耗 1 AP，且同樣受每回合每單位只可做一次動作限制）。對空基礎傷害：步兵 ${UNIT_TYPES.infantry.airAttack}、坦克 ${UNIT_TYPES.tank.airAttack}、大炮 ${UNIT_TYPES.artillery.airAttack}、戰機 ${UNIT_TYPES.aircraft.airAttack}、防空車 ${UNIT_TYPES.antiAir.airAttack}。對空射程：步兵 ${UNIT_TYPES.infantry.airRange}、坦克 ${UNIT_TYPES.tank.airRange}、大炮 ${UNIT_TYPES.artillery.airRange}、戰機 ${UNIT_TYPES.aircraft.airRange}、防空車 ${UNIT_TYPES.antiAir.airRange}。</li>
         <li>對地攻擊力：步兵 ${UNIT_TYPES.infantry.attack}（射程 ${UNIT_TYPES.infantry.range}）、坦克 ${UNIT_TYPES.tank.attack}（射程 ${UNIT_TYPES.tank.range}）、大炮 ${UNIT_TYPES.artillery.attack}（射程 ${UNIT_TYPES.artillery.range}）、戰機 ${UNIT_TYPES.aircraft.attack}（射程 ${UNIT_TYPES.aircraft.range}）；防空車不能攻擊地面單位。對空攻擊不受地形減傷影響。</li>
-        <li><b>大炮對地 Line of Sight（森林阻擋）：</b>大炮對地攻擊只可攻擊完整 7 格射程內、且攻擊者與目標之間的<b>中間格</b>沒有森林的敵人。目標本身位於森林、或攻擊者本身位於森林，都不會直接被判定為阻擋（只檢查中間格）。被森林阻擋的攻擊不合法、不扣 AP、不造成傷害，訊息顯示「森林阻擋火力」。大炮對空攻擊（射程 ${UNIT_TYPES.artillery.airRange}）不受森林阻擋；其他兵種及戰機／防空車的攻擊規則維持不變。</li>
+        <li><b>大炮對地 Line of Sight（森林阻擋）：</b>大炮對地攻擊只可攻擊完整 ${UNIT_TYPES.artillery.range} 格射程內、且攻擊者與目標之間的<b>中間格</b>沒有森林的敵人。目標本身位於森林、或攻擊者本身位於森林，都不會直接被判定為阻擋（只檢查中間格）。被森林阻擋的攻擊不合法、不扣 AP、不造成傷害，訊息顯示「森林阻擋火力」。大炮對空攻擊（射程 ${UNIT_TYPES.artillery.airRange}）不受森林阻擋；其他兵種及戰機／防空車的攻擊規則維持不變。</li>
       </ul>
       <h3>兵種克制系統</h3>
       <p>攻擊被自己克制的兵種：<b>×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}（克制優勢）</b>；攻擊克制自己的兵種：<b>×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}（克制劣勢）</b>；其他：×${COUNTER_CONFIG.multipliers.normal.toFixed(1)}（普通）。克制倍率已整合至傷害計算（基礎攻擊 × 兵種克制 × 地形防禦），只套用一次，不會重複疊加。被火力阻擋、超出射程或其他不合法攻擊，不會因克制關係而變成合法。</p>
@@ -3267,7 +3281,7 @@ const UI_SYSTEM = {
       <ul>
         <li><b>滑鼠：</b>點擊選擇單位／目標格；按住拖動地圖；滾輪縮放；右上角按鈕可放大、縮小、重設畫面；左上角「重新開始」可隨時重開新一局。</li>
         <li><b>手機／平板：</b>點擊選擇單位與目標格；單指拖動地圖；雙指縮放；拖動或縮放不會誤觸移動。</li>
-        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍。選擇<b>大炮</b>時會顯示完整 7 格對地理論射程、被中間森林格阻擋的灰色斜線區域，以及仍可合法攻擊的紅色標記敵軍。</li>
+        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍。選擇<b>大炮</b>時會顯示完整 ${UNIT_TYPES.artillery.range} 格對地理論射程、被中間森林格阻擋的灰色斜線區域，以及仍可合法攻擊的紅色標記敵軍。每個單位行動一次後，本回合不能再移動或攻擊。</li>
         <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、攻擊半徑淡紅色、可攻擊目標紅色標記、已選擇單位黃色邊框。地形顏色：平原淺綠、森林深綠、河流鮮藍、橋樑橙棕。</li>
         <li>點擊敵方單位查看資料時，若已選擇己方單位，會顯示預計傷害、克制優勢（×2.0）／克制劣勢（×0.5）標籤及傷害組成；若火力被阻擋或射程不足，會顯示原有阻擋／不合法原因。</li>
       </ul>
@@ -3728,10 +3742,8 @@ const UI_SYSTEM = {
       const layerText = infoUnit.layer === 'air' ? '空中層' : '地面層';
       let statusText = '';
       if (isOwn) {
-        const attackLimit = def.maxAttacks === 1 ? '1' : '2';
-        const moveState = infoUnit.movedThisTurn ? '已移動' : '可移動';
-        const attacksLeft = Math.max(0, def.maxAttacks - infoUnit.attacksThisTurn);
-        statusText = `本回合：${moveState}・可攻擊 ${attacksLeft}/${attackLimit} 次`;
+        const acted = infoUnit.actedThisTurn || infoUnit.movedThisTurn || infoUnit.attacksThisTurn > 0;
+        statusText = acted ? '本回合：已行動（每個單位每回合只可做一次動作）' : '本回合：可行動 1 次（移動或攻擊）';
       }
       const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(infoUnit);
       const terrainName = TERRAIN_SYSTEM.getTerrainName(infoUnit.col, infoUnit.row);
