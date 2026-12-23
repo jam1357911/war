@@ -305,6 +305,18 @@
   .stat-grid span{ display:block; font-size:10px; color:#8399ab; }
   .stat-grid b{ display:block; font-size:14px; margin-top:1px; color:#eef6fc; }
   .unit-meta{ font-size:11.5px; line-height:1.5; color:#9fb4c5; }
+  .attack-preview{ margin-top:7px; padding:8px 9px; border-radius:9px; border:1px solid #2d4256; background:#0b141d; display:flex; flex-direction:column; gap:4px; }
+  .attack-preview.blocked{ border-color:#6b4a2a; background:#17140f; }
+  .attack-preview.legal{ border-color:#35624f; }
+  .preview-head{ display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; font-weight:800; color:#d9e7f2; }
+  .preview-damage{ font-size:13px; color:#e9f2f9; }
+  .preview-damage b{ font-size:18px; color:#ffd978; margin-left:3px; }
+  .preview-breakdown{ font-size:11px; color:#8fa6b9; line-height:1.45; }
+  .preview-reason{ font-size:12px; font-weight:800; color:#ff9b90; line-height:1.45; }
+  .matchup{ display:inline-flex; align-items:center; padding:2px 7px; border-radius:999px; font-size:11px; font-weight:800; border:1px solid transparent; white-space:nowrap; }
+  .matchup.advantage{ background:rgba(57,217,138,.16); border-color:rgba(57,217,138,.55); color:#9ff5c8; }
+  .matchup.disadvantage{ background:rgba(224,69,69,.16); border-color:rgba(224,69,69,.55); color:#ffb1a8; }
+  .matchup.normal{ background:#1a2937; border-color:#36506a; color:#bfd3e4; }
 
   .legend{ margin-top:4px; border-top:1px solid #26394a; padding-top:9px; font-size:12px; color:#9fb3c4; }
   .legend summary{ cursor:pointer; font-weight:700; color:#b8cbda; padding:4px 0; }
@@ -626,33 +638,49 @@ const UNIT_TYPES = {
   artillery: {
     name: '大炮', en: 'Artillery', short: '炮',
     cost: 200, hp: 120,
-    attack: 90, range: 7,
+    attack: 90, range: 6,
     airAttack: 15, airRange: 3,
     move: 1,
     layer: 'ground', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: true,
     forestBlocksGroundAttack: true, // 大炮對地攻擊需要 Line of Sight：中間有森林格則阻擋
-    desc: '遠距離對地攻擊 90（射程 7）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
+    desc: '遠距離對地攻擊 90（射程 6）；對空攻擊 15（射程 3）。移動後仍可攻擊，每回合最多攻擊 1 次。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
   },
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
     cost: 350, hp: 150,
-    attack: 80, range: 4,
+    attack: 80, range: 2,
     airAttack: 60, airRange: 4,
     move: 8,
     layer: 'air', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: true,
-    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 4）；對空攻擊 60（射程 4），每回合最多攻擊 1 次。'
+    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 2）；對空攻擊 60（射程 4），每回合最多攻擊 1 次。'
   },
   antiAir: {
     name: '防空車', en: 'Anti-Air', short: '防',
     cost: 150, hp: 120,
-    attack: 0, range: 0,
+    attack: 0, range: 2,
     airAttack: 70, airRange: 5,
     move: 3,
     layer: 'ground', targets: ['air'],
     maxAttacks: 2, canAttackAfterMove: true,
-    desc: '專門對空：對空攻擊 70（射程 5），不能攻擊地面單位。不能進入森林。'
+    desc: '專門對空：對空攻擊 70（射程 5），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。'
+  }
+};
+
+// 兵種克制系統（集中配置）：counters[attacker] = 被該兵種克制的目標兵種
+const COUNTER_CONFIG = {
+  counters: {
+    infantry: 'antiAir',
+    tank: 'infantry',
+    artillery: 'tank',
+    aircraft: 'artillery',
+    antiAir: 'aircraft'
+  },
+  multipliers: {
+    advantage: 2.0,   // 攻擊被自己克制的兵種
+    normal: 1.0,      // 普通攻擊
+    disadvantage: 0.5 // 攻擊克制自己的兵種
   }
 };
 
@@ -1508,12 +1536,53 @@ const COMBAT_SYSTEM = {
     const atk = this.getAttackForTarget(attacker.type, target ? target.layer : 'ground');
     return atk == null ? 0 : atk;
   },
+  // 兵種克制：回傳 'advantage' | 'normal' | 'disadvantage'
+  getMatchupKind(attackerOrType, defenderOrType) {
+    const atk = this._typeOf(attackerOrType);
+    const def = this._typeOf(defenderOrType);
+    const counters = COUNTER_CONFIG.counters;
+    if (counters[atk] === def) return 'advantage';
+    if (counters[def] === atk) return 'disadvantage';
+    return 'normal';
+  },
+  getMatchupMultiplier(attackerOrType, defenderOrType) {
+    const kind = this.getMatchupKind(attackerOrType, defenderOrType);
+    return COUNTER_CONFIG.multipliers[kind] != null ? COUNTER_CONFIG.multipliers[kind] : 1.0;
+  },
+  getTerrainDamageMultiplier(target) {
+    // 地形減傷只作用於地面步兵；空中目標不受地形減傷影響
+    if (!target || target.layer === 'air') return 1.0;
+    return TERRAIN_SYSTEM.getIncomingDamageMultiplier(target);
+  },
   calcDamage(attacker, target) {
     const base = this.getAttackForTarget(attacker.type, target.layer);
     if (base == null) return 0;
-    // 地形減傷只作用於地面步兵；對空攻擊（空中目標）不受地形減傷影響
-    const mult = target.layer === 'air' ? 1 : TERRAIN_SYSTEM.getIncomingDamageMultiplier(target);
-    return Math.max(0, Math.floor(base * mult + 1e-9));
+    // 單一位置整合：基礎攻擊 × 兵種克制倍率 × 地形防禦倍率（只套用一次，不重複疊加）
+    const counterMult = this.getMatchupMultiplier(attacker.type, target.type);
+    const terrainMult = this.getTerrainDamageMultiplier(target);
+    return Math.max(0, Math.floor(base * counterMult * terrainMult + 1e-9));
+  },
+  // 統一傷害預估（UI 顯示、測試及 AI 均可使用；與 calcDamage 同一公式）
+  getAttackPreview(attacker, target) {
+    if (!attacker || !target) {
+      return { legal: false, reason: '目標不存在。', base: 0, matchupKind: 'normal', counterMultiplier: 1, terrainMultiplier: 1, damage: 0 };
+    }
+    const baseRaw = this.getAttackForTarget(attacker.type, target.layer);
+    const base = baseRaw == null ? 0 : baseRaw;
+    const matchupKind = this.getMatchupKind(attacker.type, target.type);
+    const counterMultiplier = this.getMatchupMultiplier(attacker.type, target.type);
+    const terrainMultiplier = this.getTerrainDamageMultiplier(target);
+    const damage = baseRaw == null ? 0 : Math.max(0, Math.floor(base * counterMultiplier * terrainMultiplier + 1e-9));
+    const reason = this.getAttackReason(attacker, target);
+    return {
+      legal: reason === null,
+      reason,
+      base,
+      matchupKind,
+      counterMultiplier,
+      terrainMultiplier,
+      damage
+    };
   },
   getAttackReason(attacker, target) {
     if (!attacker || !target) return '目標不存在。';
@@ -1696,6 +1765,23 @@ const AI_SYSTEM = {
     }
     return dist;
   },
+  _targetThreat(target) {
+    const d = UNIT_TYPES[target.type];
+    if (!d) return 0;
+    const atk = Math.max(d.attack || 0, d.airAttack || 0);
+    const rng = Math.max(d.range || 0, d.airRange || 0);
+    return atk + rng * 4 + d.cost * 0.1 + (target.hp || 0) * 0.03;
+  },
+  _compareKeys(a, b) {
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+      const av = a[i] == null ? 0 : a[i];
+      const bv = b[i] == null ? 0 : b[i];
+      if (av > bv) return 1;
+      if (av < bv) return -1;
+    }
+    return 0;
+  },
   _positionAllowsAttack(unit, col, row, apAfter, targetInfos) {
     const def = UNIT_TYPES[unit.type];
     if (!def.canAttackAfterMove || apAfter < 1) return false;
@@ -1717,25 +1803,30 @@ const AI_SYSTEM = {
       const tdef = UNIT_TYPES[t.type];
       const range = COMBAT_SYSTEM.getRangeForTarget(unit.type, t.layer);
       if (range == null) continue;
-      // 大炮對地 LOS 被森林阻擋，或攻擊路線被前方敵軍阻擋的目標，不視為可攻擊目標
-      if (COMBAT_SYSTEM.isForestBlockingGroundLine(unit.type, t.layer, col, row, t.col, t.row)) continue;
-      if (COMBAT_SYSTEM.getBlockingEnemyOnLine(col, row, t.col, t.row, unit.side)) continue;
+      // 大炮對地 LOS 被森林阻擋，或攻擊路線被前方敵軍阻擋：目前不能命中，但仍可用接近評分引導移動到有火力線的位置
+      const forestBlocked = COMBAT_SYSTEM.isForestBlockingGroundLine(unit.type, t.layer, col, row, t.col, t.row);
+      const enemyBlocked = COMBAT_SYSTEM.getBlockingEnemyOnLine(col, row, t.col, t.row, unit.side) !== null;
+      const lineBlocked = forestBlocked || enemyBlocked;
       const hexDist = HEX_GRID.distanceCols(col, row, t.col, t.row);
       const pathDistRaw = info.field[tileId];
       const pathDist = pathDistRaw < 0 ? 999 : pathDistRaw;
-      const inRange = hexDist <= range;
+      const inRange = hexDist <= range && !lineBlocked;
       const canHitNow = inRange && def.canAttackAfterMove && apAfter >= 1 && unit.attacksThisTurn < def.maxAttacks;
 
+      const mk = COMBAT_SYSTEM.getMatchupKind(unit.type, t.type);
+      const advBonus = mk === 'advantage' ? 250 : (mk === 'disadvantage' ? -80 : 0);
+      const threat = this._targetThreat(t);
       let s;
       if (canHitNow) {
         const dmg = COMBAT_SYSTEM.calcDamage(unit, t);
         const killed = dmg >= t.hp;
-        s = 1000 + dmg * 4 + (killed ? 3000 + tdef.cost * 10 : 0) + tdef.cost * 0.5 + (t.maxHp - t.hp) * 0.3 - hexDist * 2;
+        s = 1000 + dmg * 5 + (killed ? 3000 + tdef.cost * 10 : 0) + advBonus + threat * 0.4 + (t.maxHp - t.hp) * 0.3 - hexDist * 2;
       } else if (inRange) {
-        s = 500 - hexDist * 2 + tdef.cost * 0.5 + (t.maxHp - t.hp) * 0.2;
+        s = 500 - hexDist * 2 + advBonus + threat * 0.3 + (t.maxHp - t.hp) * 0.2;
       } else {
         const eff = Math.max(0, pathDist - range);
-        s = -eff * 30 - pathDist * 5 + tdef.cost * 0.3 + (t.maxHp - t.hp) * 0.15;
+        s = -eff * 30 - pathDist * 5 + advBonus * 0.4 + threat * 0.2 + (t.maxHp - t.hp) * 0.15;
+        if (lineBlocked) s -= 60; // 有火力線的目標優先；全都被阻擋時仍引導大炮接近以尋找射線
       }
       if (s > best) best = s;
     }
@@ -1743,23 +1834,28 @@ const AI_SYSTEM = {
   },
   chooseAttack(side) {
     let best = null;
-    let bestScore = -Infinity;
+    let bestKey = null;
     const attackers = GAME_STATE.units.filter(u => u.side === side && u.hp > 0);
     for (const unit of attackers) {
       const targets = COMBAT_SYSTEM.getValidAttacks(unit);
       for (const target of targets) {
-        const dmg = COMBAT_SYSTEM.calcDamage(unit, target);
+        const preview = COMBAT_SYSTEM.getAttackPreview(unit, target);
+        const dmg = preview.damage; // 實際預計傷害（已含兵種克制及地形防禦）
         const killed = dmg >= target.hp;
+        const advantage = preview.matchupKind === 'advantage' ? 1 : 0;
         const tdef = UNIT_TYPES[target.type];
-        // 優先擊殺；其次傷害量、目標價值、削弱程度
-        let score = dmg * 10;
-        if (killed) score += 100000 + tdef.cost * 20;
-        const targetThreat = Math.max(tdef.attack || 0, tdef.airAttack || 0);
-        score += targetThreat + tdef.cost * 0.3;
-        score += (target.maxHp - target.hp) * 0.5;
-        if (killed && dmg > target.hp) score -= (dmg - target.hp) * 0.1; // 輕微避免過度溢出傷害
-        if (score > bestScore) {
-          bestScore = score;
+        // 優先順序（詞典式）：
+        // 1) 可直接消滅目標 2) 克制優勢目標 3) 威脅較高目標 4) 其他（傷害、已扣 HP、價值）
+        const key = [
+          killed ? 1 : 0,
+          advantage,
+          this._targetThreat(target),
+          dmg,
+          target.maxHp - target.hp,
+          tdef.cost
+        ];
+        if (!bestKey || this._compareKeys(key, bestKey) > 0) {
+          bestKey = key;
           best = { type: 'attack', attackerId: unit.id, targetId: target.id };
         }
       }
@@ -1803,7 +1899,7 @@ const AI_SYSTEM = {
             score -= 500; // 避免無意義來回移動
           }
         }
-        if (!(score > stayScore + 5)) continue; // 移動必須比原地停留更有價值
+        if (!(score > stayScore + 0.5)) continue; // 移動必須比原地停留更有價值（容許被阻擋時逐步接近找火力線）
         if (score > bestScore) {
           bestScore = score;
           best = { type: 'move', unitId: unit.id, col: dest.col, row: dest.row };
@@ -2699,7 +2795,7 @@ const UI_SYSTEM = {
           <div><span>對地攻擊</span><b>${canGround ? def.attack : '—'}</b></div>
           <div><span>對空攻擊</span><b>${canAir ? def.airAttack : '—'}</b></div>
           <div><span>移動</span><b>${def.move}</b></div>
-          <div><span>對地射程</span><b>${canGround ? def.range : '—'}</b></div>
+          <div><span>對地射程</span><b>${def.range != null ? def.range : '—'}</b></div>
           <div><span>對空射程</span><b>${canAir ? def.airRange : '—'}</b></div>
         </div>
         <p class="card-desc">${def.desc}</p>
@@ -2742,9 +2838,20 @@ const UI_SYSTEM = {
         <td>${d.cost}</td><td>${effectiveHp}</td>
         <td>${canGround ? d.attack : '—'}</td><td>${canAir ? d.airAttack : '—'}</td>
         <td>${d.move}</td>
-        <td>${canGround ? d.range : '—'}</td><td>${canAir ? d.airRange : '—'}</td>
+        <td>${d.range != null ? d.range : '—'}</td><td>${canAir ? d.airRange : '—'}</td>
         <td>${d.layer === 'air' ? '空中' : '地面'}</td>
         <td>${targetText}</td>
+      </tr>`;
+    }).join('');
+
+    const counterRows = UNIT_ORDER.map(type => {
+      const d = UNIT_TYPES[type];
+      const beats = COUNTER_CONFIG.counters[type];
+      const beatenBy = UNIT_ORDER.find(t => COUNTER_CONFIG.counters[t] === type);
+      return `<tr>
+        <td class="left"><b>${d.name}</b></td>
+        <td>${UNIT_TYPES[beats].name}（×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}）</td>
+        <td>${UNIT_TYPES[beatenBy].name}（×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}）</td>
       </tr>`;
     }).join('');
 
@@ -2786,6 +2893,12 @@ const UI_SYSTEM = {
         <li>對地攻擊力：步兵 ${UNIT_TYPES.infantry.attack}（射程 ${UNIT_TYPES.infantry.range}）、坦克 ${UNIT_TYPES.tank.attack}（射程 ${UNIT_TYPES.tank.range}）、大炮 ${UNIT_TYPES.artillery.attack}（射程 ${UNIT_TYPES.artillery.range}）、戰機 ${UNIT_TYPES.aircraft.attack}（射程 ${UNIT_TYPES.aircraft.range}）；防空車不能攻擊地面單位。對空攻擊不受地形減傷影響。</li>
         <li><b>大炮對地 Line of Sight（森林阻擋）：</b>大炮對地攻擊只可攻擊完整 7 格射程內、且攻擊者與目標之間的<b>中間格</b>沒有森林的敵人。目標本身位於森林、或攻擊者本身位於森林，都不會直接被判定為阻擋（只檢查中間格）。被森林阻擋的攻擊不合法、不扣 AP、不造成傷害，訊息顯示「森林阻擋火力」。大炮對空攻擊（射程 ${UNIT_TYPES.artillery.airRange}）不受森林阻擋；其他兵種及戰機／防空車的攻擊規則維持不變。</li>
       </ul>
+      <h3>兵種克制系統</h3>
+      <p>攻擊被自己克制的兵種：<b>×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}（克制優勢）</b>；攻擊克制自己的兵種：<b>×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}（克制劣勢）</b>；其他：×${COUNTER_CONFIG.multipliers.normal.toFixed(1)}（普通）。克制倍率已整合至傷害計算（基礎攻擊 × 兵種克制 × 地形防禦），只套用一次，不會重複疊加。被火力阻擋、超出射程或其他不合法攻擊，不會因克制關係而變成合法。</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th class="left">兵種</th><th>克制（×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}）</th><th>被克制（×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}）</th></tr></thead>
+        <tbody>${counterRows}</tbody>
+      </table></div>
       <h3>兵種數值（HP 已按目前 HP 倍率 ×${s.hpMultiplier} 計算）</h3>
       <div class="table-wrap"><table>
         <thead><tr><th class="left">兵種</th><th>價格</th><th>HP</th><th>對地<br>攻擊</th><th>對空<br>攻擊</th><th>移動</th><th>對地<br>射程</th><th>對空<br>射程</th><th>層級</th><th>可攻擊目標</th></tr></thead>
@@ -2803,6 +2916,7 @@ const UI_SYSTEM = {
         <li><b>手機／平板：</b>點擊選擇單位與目標格；單指拖動地圖；雙指縮放；拖動或縮放不會誤觸移動。</li>
         <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍。選擇<b>大炮</b>時會顯示完整 7 格對地理論射程、被中間森林格阻擋的灰色斜線區域，以及仍可合法攻擊的紅色標記敵軍。</li>
         <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、攻擊半徑淡紅色、可攻擊目標紅色標記、已選擇單位黃色邊框。地形顏色：平原淺綠、森林深綠、河流鮮藍、橋樑橙棕。</li>
+        <li>點擊敵方單位查看資料時，若已選擇己方單位，會顯示預計傷害、克制優勢（×2.0）／克制劣勢（×0.5）標籤及傷害組成；若火力被阻擋或射程不足，會顯示原有阻擋／不合法原因。</li>
       </ul>
       <h3>AI 行動原則</h3>
       <p>AI 與玩家使用同一套規則及行動判定：優先擊殺可消滅的目標、選擇較有價值的攻擊目標、無法攻擊時才尋找合適位置移動、優先接近自己能攻擊的兵種，並避免無意義來回移動；無法行動時結束回合。</p>
@@ -3251,7 +3365,7 @@ const UI_SYSTEM = {
       const canAir = def.targets.includes('air');
       const groundAtk = canGround ? def.attack : '—';
       const airAtk = canAir ? def.airAttack : '—';
-      const groundRange = canGround ? def.range : '—';
+      const groundRange = def.range != null ? def.range : '—';
       const airRange = canAir ? def.airRange : '—';
       const targetText = canGround && canAir
         ? '地面及空中'
@@ -3268,6 +3382,35 @@ const UI_SYSTEM = {
       const terrainName = TERRAIN_SYSTEM.getTerrainName(infoUnit.col, infoUnit.row);
       const defenseLine = (isOwn && mult < 1) ? `所在地形：${terrainName}（傷害倍率 ×${mult}）` : '';
       const infoTag = isOwn ? `<span class="tag own">${isSelected ? '已選擇' : '我方'}</span>` : '<span class="tag enemy">敵方</span>';
+      let previewHtml = '';
+      if (!isOwn) {
+        const ownSelected = battle.selectedUnitId ? UNIT_SYSTEM.getUnitById(battle.selectedUnitId) : null;
+        if (ownSelected && ownSelected.side === 'red' && ownSelected.hp > 0) {
+          const p = COMBAT_SYSTEM.getAttackPreview(ownSelected, infoUnit);
+          const matchupLabel = p.matchupKind === 'advantage'
+            ? `克制優勢 ×${p.counterMultiplier.toFixed(1)}`
+            : (p.matchupKind === 'disadvantage'
+              ? `克制劣勢 ×${p.counterMultiplier.toFixed(1)}`
+              : `普通 ×${p.counterMultiplier.toFixed(1)}`);
+          const breakdown = `基礎 ${p.base} × 克制 ${p.counterMultiplier.toFixed(1)}${p.terrainMultiplier !== 1 ? ` × 地形防禦 ${p.terrainMultiplier}` : ''} = ${p.damage}`;
+          previewHtml = `
+            <div class="attack-preview ${p.legal ? 'legal' : 'blocked'}" id="attack-preview">
+              <div class="preview-head">
+                <span>${UNIT_TYPES[ownSelected.type].name} → ${def.name} 攻擊預估</span>
+                <span class="matchup ${p.matchupKind}">${matchupLabel}</span>
+              </div>
+              <div class="preview-damage">預計傷害：<b id="preview-damage-value">${p.damage}</b></div>
+              <div class="preview-breakdown">${breakdown}</div>
+              ${p.legal ? '' : `<div class="preview-reason" id="preview-reason">${p.reason}</div>`}
+            </div>`;
+        } else {
+          previewHtml = `
+            <div class="attack-preview neutral">
+              <div class="preview-head"><span>攻擊預估</span></div>
+              <div class="preview-breakdown">選擇己方單位後，再選擇此敵軍即可查看預計傷害及克制效果。</div>
+            </div>`;
+        }
+      }
       el['unit-info'].innerHTML = `
         <div class="unit-card-battle">
           <div class="unit-card-top">
@@ -3289,6 +3432,7 @@ const UI_SYSTEM = {
             <div><span>對空射程</span><b>${airRange}</b></div>
           </div>
           <div class="unit-meta">層級：${infoUnit.layer === 'air' ? '空中' : '地面'}・移動半徑 ${def.move}・可攻擊目標：${targetText}${def.forestBlocksGroundAttack ? '・對地攻擊會被中間森林格阻擋（對空不受影響）' : ''}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
+          ${previewHtml}
         </div>
       `;
     }
