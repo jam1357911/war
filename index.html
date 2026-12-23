@@ -212,6 +212,39 @@
   }
   #btn-board-restart:hover{ background:rgba(78, 40, 38, .95); border-color:#a85a52; }
 
+  /* 選取單位後顯示的兵種克制提示窗（半透明、可關閉） */
+  #counter-popup{
+    position:absolute; top:8px; left:50%; transform:translateX(-50%);
+    z-index:12; width:max-content; max-width:min(460px, calc(100% - 16px));
+    padding:7px 9px 8px; border-radius:11px;
+    background:rgba(12, 22, 31, .72);
+    border:1px solid rgba(154, 190, 219, .42);
+    box-shadow:0 8px 24px rgba(0, 0, 0, .42);
+    backdrop-filter:blur(7px); -webkit-backdrop-filter:blur(7px);
+    color:#e8f1f8; pointer-events:none;
+  }
+  .counter-popup-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:5px; }
+  #counter-popup-title{ font-size:12px; font-weight:800; letter-spacing:.03em; color:#ffe2a1; white-space:nowrap; }
+  #btn-counter-close{
+    width:32px; height:32px; flex:0 0 auto; padding:0; border-radius:8px;
+    border:1px solid rgba(168, 196, 219, .46); background:rgba(20, 33, 45, .74);
+    color:#dbe8f2; font-size:15px; font-weight:800; line-height:1;
+    cursor:pointer; touch-action:manipulation; pointer-events:auto;
+  }
+  #btn-counter-close:hover{ background:rgba(45, 65, 84, .92); border-color:rgba(200, 225, 245, .7); }
+  .counter-popup-body{ display:flex; flex-direction:column; gap:4px; font-size:12px; line-height:1.4; }
+  .counter-line{ display:flex; flex-wrap:wrap; align-items:center; gap:5px; }
+  .counter-label{ font-weight:800; color:#d8e6f1; white-space:nowrap; }
+  .counter-chip{
+    display:inline-flex; align-items:center; padding:2px 8px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.08);
+    font-size:12px; font-weight:800; white-space:nowrap;
+  }
+  .counter-line.adv .counter-label{ color:#8df2bd; }
+  .counter-line.adv .counter-chip{ border-color:rgba(57,217,138,.55); background:rgba(57,217,138,.15); color:#b5f7d1; }
+  .counter-line.dis .counter-label{ color:#ffada4; }
+  .counter-line.dis .counter-chip{ border-color:rgba(224,69,69,.55); background:rgba(224,69,69,.15); color:#ffc8c2; }
+
   .settings-card{ width:min(540px,100%); }
   .settings-body{ display:flex; flex-direction:column; gap:11px; }
   .setting-row{
@@ -464,6 +497,13 @@
         <button type="button" id="btn-zoom-in" title="放大" aria-label="放大地圖">＋</button>
         <button type="button" id="btn-zoom-out" title="縮小" aria-label="縮小地圖">－</button>
         <button type="button" id="btn-fit-map" title="適合畫面" aria-label="地圖適合畫面">⤢</button>
+      </div>
+      <div id="counter-popup" class="hidden" role="region" aria-label="兵種克制提示">
+        <div class="counter-popup-head">
+          <span id="counter-popup-title">兵種克制提示</span>
+          <button type="button" id="btn-counter-close" aria-label="關閉兵種克制提示" title="關閉">✕</button>
+        </div>
+        <div id="counter-popup-body" class="counter-popup-body"></div>
       </div>
     </div>
 
@@ -3124,6 +3164,8 @@ const INPUT_SYSTEM = {
 const UI_SYSTEM = {
   el: {},
   initialized: false,
+  _counterPopupUnitId: null,
+  _counterPopupDismissed: false,
 
   $(id) { return document.getElementById(id); },
 
@@ -3139,6 +3181,7 @@ const UI_SYSTEM = {
       'purchase-grid', 'purchase-msg', 'purchase-credits', 'purchase-total', 'purchase-sub', 'purchase-capacity',
       'btn-purchase-back', 'btn-purchase-next',
       'game-canvas', 'canvas-container', 'btn-board-restart', 'btn-zoom-in', 'btn-zoom-out', 'btn-fit-map',
+      'counter-popup', 'counter-popup-title', 'counter-popup-body', 'btn-counter-close',
       'side-panel', 'panel-deploy', 'panel-battle', 'deploy-zone-hint',
       'deploy-pending-count', 'deploy-placed-count', 'deploy-pending-list', 'deploy-placed-list',
       'btn-clear-deploy', 'btn-start-battle', 'deploy-msg',
@@ -3332,10 +3375,18 @@ const UI_SYSTEM = {
       this.fillSettingsInputs();
       this.setSettingsMessage('已還原並套用預設設定。', 'good');
     });
+    el['btn-counter-close'].addEventListener('click', () => {
+      this._counterPopupDismissed = true;
+      el['counter-popup'].classList.add('hidden');
+    });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (!el['modal-help'].classList.contains('hidden')) this.closeHelp();
         else if (!el['modal-settings'].classList.contains('hidden')) this.closeSettings();
+        else if (!el['counter-popup'].classList.contains('hidden')) {
+          this._counterPopupDismissed = true;
+          el['counter-popup'].classList.add('hidden');
+        }
       }
     });
 
@@ -3662,11 +3713,48 @@ const UI_SYSTEM = {
     el['btn-purchase-next'].disabled = PURCHASE_SYSTEM.getTotalCount() < 1;
   },
 
+  updateCounterPopup(unit, phase) {
+    const popup = this.el['counter-popup'];
+    if (!popup) return;
+    if (phase !== 'BATTLE' || !unit || unit.hp <= 0) {
+      this._counterPopupUnitId = null;
+      this._counterPopupDismissed = false;
+      popup.classList.add('hidden');
+      return;
+    }
+    if (this._counterPopupUnitId !== unit.id) {
+      this._counterPopupUnitId = unit.id;
+      this._counterPopupDismissed = false;
+    }
+    if (this._counterPopupDismissed) {
+      popup.classList.add('hidden');
+      return;
+    }
+    const def = UNIT_TYPES[unit.type];
+    const beatsType = COUNTER_CONFIG.counters[unit.type];
+    const beatenByType = UNIT_ORDER.find(t => COUNTER_CONFIG.counters[t] === unit.type);
+    const adv = COUNTER_CONFIG.multipliers.advantage.toFixed(1);
+    const dis = COUNTER_CONFIG.multipliers.disadvantage.toFixed(1);
+    const sideText = unit.side === 'red' ? '紅軍' : '藍軍';
+    this.el['counter-popup-title'].textContent = `${def.name}（${sideText}）・克制提示`;
+    this.el['counter-popup-body'].innerHTML = `
+      <div class="counter-line adv">
+        <span class="counter-label">克制（×${adv}）：</span>
+        ${beatsType ? `<span class="counter-chip">${UNIT_TYPES[beatsType].name} ×${adv}</span>` : '<span class="counter-chip">無</span>'}
+      </div>
+      <div class="counter-line dis">
+        <span class="counter-label">被克制（×${dis}）：</span>
+        ${beatenByType ? `<span class="counter-chip">${UNIT_TYPES[beatenByType].name} ×${dis}</span>` : '<span class="counter-chip">無</span>'}
+      </div>`;
+    popup.classList.remove('hidden');
+  },
+
   updateDeployUI() {
     const el = this.el;
     if (el['screen-board']) el['screen-board'].classList.remove('battle-active');
     el['panel-deploy'].classList.remove('hidden');
     el['panel-battle'].classList.add('hidden');
+    this.updateCounterPopup(null, GAME_STATE.phase);
 
     if (el['deploy-zone-hint']) {
       const depth = MAP_SYSTEM.getDeployDepth();
@@ -3858,6 +3946,9 @@ const UI_SYSTEM = {
     const msg = GAME_STATE.ui.battleMessage;
     el['battle-msg'].textContent = msg.text || '';
     el['battle-msg'].className = 'msg ' + (msg.tone || 'info');
+
+    // 選取單位後顯示克制關係提示窗（可關閉；切換單位時重新顯示）
+    this.updateCounterPopup(infoUnit, phase);
 
     // 版面由部署切換到作戰時，重新量度地圖尺寸（配合上方地圖 80% 高度）
     if (enteredBattleLayout && typeof RENDER_SYSTEM !== 'undefined' && RENDER_SYSTEM.canvas) {
