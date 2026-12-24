@@ -744,8 +744,9 @@ const MINE_CONFIG = {
   damage: 150,            // 觸發傷害（固定 HP，不受 HP 倍率影響）
   detectRange: 2,         // 己方步兵自動發現敵方地雷的距離
   defuseRange: 1,         // 步兵拆雷所需距離（相鄰）
+  deployDepthMultiplier: 2, // 地雷部署範圍為正常部署區的 2 倍（大一倍）
   deployTerrains: ['plain', 'bridge'], // 只可部署於平原或橋樑
-  desc: '開戰前購買及部署。只可放置於己方部署區的平原或橋樑，每格最多 1 個，不可與地面單位重疊。每方每場最多 2 個。踩中敵方地雷的地面單位受到 150 傷害並立即停止移動；戰機不受影響。己方步兵可在 2 格內發現敵方地雷，並在相鄰時拆除（消耗 1 AP 及該步兵本回合唯一一次行動）。'
+  desc: '開戰前購買及部署。只可放置於己方部署區的平原或橋樑，每格最多 1 個，不可與地面單位重疊。地雷可部署範圍比正常部署區大一倍（2 倍深度）。每方每場最多 2 個。踩中敵方地雷的地面單位受到 150 傷害並立即停止移動；戰機不受影響。己方步兵可在 2 格內發現敵方地雷，並在相鄰時拆除（消耗 1 AP 及該步兵本回合唯一一次行動）。'
 };
 
 // 兵種克制系統（集中配置）：counters[attacker] = 被該兵種克制的目標兵種
@@ -1051,6 +1052,38 @@ const MAP_SYSTEM = (() => {
     }
     return count;
   }
+  // 地雷部署範圍：正常部署區深度 × deployDepthMultiplier（預設 2 倍），上限為整張地圖
+  function getMineDeployLayout() {
+    const base = getDeployLayout();
+    const mult = MINE_CONFIG.deployDepthMultiplier || 2;
+    const depth = Math.min(ROWS, base.depth * mult);
+    const fullRows = Math.floor(depth);
+    const hasPartial = (depth - fullRows) >= 0.5 - 1e-9;
+    return { depth, fullRows, hasPartial };
+  }
+  function getMineDeployDepth() {
+    return getMineDeployLayout().depth;
+  }
+  function inMineDeployZone(side, col, row) {
+    if (!inBounds(col, row)) return false;
+    const { fullRows, hasPartial } = getMineDeployLayout();
+    const partialCol = (col % 2 === 0);
+    if (side === 'red') {
+      if (row >= ROWS - fullRows) return true;
+      if (hasPartial && row === ROWS - 1 - fullRows) return partialCol;
+      return false;
+    }
+    if (row < fullRows) return true;
+    if (hasPartial && row === fullRows) return partialCol;
+    return false;
+  }
+  function getMineDeployZoneTileCount() {
+    let count = 0;
+    for (const t of tiles) {
+      if (inMineDeployZone('red', t.col, t.row)) count++;
+    }
+    return count;
+  }
 
   build(CONFIG.MAP_COLS, CONFIG.MAP_ROWS);
 
@@ -1060,6 +1093,7 @@ const MAP_SYSTEM = (() => {
     get riverRow() { return riverRow; },
     get bridgeCols() { return bridgeCols.slice(); },
     build, inBounds, tileIndex, getTile, getTerrain, allTiles, getLayout, inDeployZone, getDeployZoneTileCount,
+    inMineDeployZone, getMineDeployZoneTileCount, getMineDeployDepth,
     getDeployDepth, getDeployFrontRow
   };
 })();
@@ -2092,7 +2126,7 @@ const MINE_SYSTEM = {
   },
   canPlaceMine(side, col, row) {
     if (!MAP_SYSTEM.inBounds(col, row)) return { ok: false, reason: '位置超出地圖。' };
-    if (!MAP_SYSTEM.inDeployZone(side, col, row)) return { ok: false, reason: '地雷只可部署於己方部署區。' };
+    if (!MAP_SYSTEM.inMineDeployZone(side, col, row)) return { ok: false, reason: '地雷只可部署於己方地雷部署區（正常部署區的 2 倍範圍）。' };
     const tile = MAP_SYSTEM.getTile(col, row);
     if (!tile || !MINE_CONFIG.deployTerrains.includes(tile.terrain)) {
       return { ok: false, reason: '地雷只可放置於平原或橋樑。' };
@@ -3990,7 +4024,7 @@ const UI_SYSTEM = {
       <p>注意：戰機不受任何地形通行限制，亦不受地形防禦加成影響。</p>
       <h3>地雷系統</h3>
       <ul>
-        <li>地雷價格 <b>${MINE_CONFIG.cost} Credits</b>，每方每場最多購買及部署 <b>${MINE_CONFIG.maxPerSide} 個</b>；只可在開戰前購買及部署，只能部署在己方合法部署區的<b>平原或橋樑</b>，每格最多 1 個地雷，不可與任何地面單位重疊。地雷不能移動，不計入全殲勝利條件，觸發或被拆除後立即消失且不能補充。</li>
+        <li>地雷價格 <b>${MINE_CONFIG.cost} Credits</b>，每方每場最多購買及部署 <b>${MINE_CONFIG.maxPerSide} 個</b>；只可在開戰前購買及部署，只能部署在己方<b>地雷部署區</b>（正常部署區範圍的 <b>${MINE_CONFIG.deployDepthMultiplier} 倍</b>，預設地圖約 ${MAP_SYSTEM.getMineDeployDepth()} 排深）的<b>平原或橋樑</b>，每格最多 1 個地雷，不可與任何地面單位重疊。地雷不能移動，不計入全殲勝利條件，觸發或被拆除後立即消失且不能補充。</li>
         <li><b>隱藏與偵察：</b>己方地雷永遠可見；敵方地雷初始隱藏。己方步兵與敵方地雷距離不超過 <b>${MINE_CONFIG.detectRange} 格</b>時會自動發現該地雷（不消耗 AP），已發現的地雷永久顯示。戰機不能偵察地雷。未發現的敵方地雷不影響 Pathfinding、移動範圍或路線預覽，不會洩露位置。</li>
         <li><b>拆除地雷：</b>只有步兵可以安全拆雷；條件為地雷已被發現、步兵與地雷相鄰（距離 ${MINE_CONFIG.defuseRange} 格）、步兵本回合尚未行動、己方仍有至少 1 AP。拆雷消耗 1 AP，成功率 100%，地雷立即移除且不造成傷害，訊息顯示「地雷已拆除」；拆雷算作該步兵本回合唯一一次動作，之後不能再移動或攻擊。拆雷必須由玩家主動按「拆雷」按鈕，不會自動拆除。</li>
         <li><b>觸發地雷：</b>步兵、坦克、大炮、防空車等地面單位進入敵方地雷格時立即停止移動，顯示地雷位置、播放爆炸動畫、扣除 <b>${MINE_CONFIG.damage} HP</b>、移除地雷、顯示紅色傷害數字 -${MINE_CONFIG.damage} 並更新 HP；HP 歸零則移除單位並檢查勝負。戰機不受地雷影響。</li>
@@ -4466,7 +4500,9 @@ const UI_SYSTEM = {
       const cap = MAP_SYSTEM.getDeployZoneTileCount();
       const oldCap = MAP_SYSTEM.COLS * 3;
       const pct = Math.round((cap / oldCap - 1) * 100);
-      el['deploy-zone-hint'].textContent = `紅軍部署區已加大至地圖最下方 ${depthText} 排（共 ${cap} 格，比原本 3 排增加約 ${pct}%）。選擇待部署部隊，再點擊綠色高亮格放置；每格只可容納 1 個單位（地面與空中不可同格）。`;
+      const mineDepth = MAP_SYSTEM.getMineDeployDepth();
+      const mineDepthText = Number.isInteger(mineDepth) ? String(mineDepth) : mineDepth.toFixed(1);
+      el['deploy-zone-hint'].textContent = `紅軍部署區已加大至地圖最下方 ${depthText} 排（共 ${cap} 格，比原本 3 排增加約 ${pct}%）。選擇待部署部隊，再點擊綠色高亮格放置；每格只可容納 1 個單位（地面與空中不可同格）。地雷部署範圍大一倍：可放置於最下方約 ${mineDepthText} 排（正常部署區 2 倍）的平原或橋樑。`;
     }
 
     el['deploy-pending-count'].textContent = String(GAME_STATE.deployPool.length);
