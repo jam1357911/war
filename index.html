@@ -135,9 +135,11 @@
   .msg.warn{ color:#ffd479; }
   .msg.error{ color:#ff948a; }
 
-  .purchase-grid{ display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:12px; }
-  @media (max-width:1080px){ .purchase-grid{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
+  .purchase-grid{ display:grid; grid-template-columns:repeat(6, minmax(0,1fr)); gap:12px; }
+  @media (max-width:1200px){ .purchase-grid{ grid-template-columns:repeat(3, minmax(0,1fr)); } }
   @media (max-width:680px){ .purchase-grid{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:9px; } }
+  .unit-card[data-type="mine"] .token-icon{ background:linear-gradient(180deg,#8d96a2,#4d5662); border-color:#e3e8ef; }
+  .unit-card[data-type="mine"].purchased{ border-color:rgba(255,214,120,.55); background:#1b2229; }
 
   .unit-card{
     background:var(--panel); border:1px solid var(--border); border-radius:12px;
@@ -542,6 +544,7 @@
         <div class="btn-row battle-actions">
           <button type="button" id="btn-move" class="btn action">移動</button>
           <button type="button" id="btn-attack" class="btn action">攻擊</button>
+          <button type="button" id="btn-defuse" class="btn action" title="步兵拆雷">拆雷</button>
           <button type="button" id="btn-end-turn" class="btn primary">結束回合</button>
         </div>
         <p id="battle-msg" class="msg info" aria-live="polite"></p>
@@ -554,7 +557,8 @@
             綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位；灰色斜線陰影＝大炮對地火力被中間森林阻擋的區域。<br>
             每格只可容納 1 個單位（地面與空中不可同格）。所有兵種均可攻擊敵方戰機，對空攻擊不受地形減傷影響。<br>
             攻擊路線上有其他敵軍時，只能攻擊路線上的第一個敵人，後方敵人會被阻擋（己方單位不阻擋）。<br>
-            每個回合每個單位只可做一次動作（移動或攻擊）；行動點（AP）用完後會自動結束回合。
+            每個回合每個單位只可做一次動作（移動或攻擊或拆雷）；行動點（AP）用完後會自動結束回合。<br>
+            地雷圖示：金色＝己方地雷（永遠可見）；紅色＝已發現的敵方地雷；未發現的敵方地雷不會顯示，亦不影響移動範圍／路線。
           </div>
         </details>
       </div>
@@ -639,6 +643,7 @@ const CONFIG = {
   START_CREDITS: 1000,
   AP_PER_TURN: 2,
   MAX_MOVES_PER_UNIT: 1,
+  MOVE_STEP_MS: 150, // 逐格移動動畫：每格移動時間（毫秒），集中設定方便修改
   DEPLOY_ROWS: 4, // 全寬部署排數
   DEPLOY_DEPTH: 4.5, // 部署區深度：原本 3 排 + 50% = 4.5 排（4 排全寬 + 第 5 排一半格）
 
@@ -729,6 +734,18 @@ const UNIT_TYPES = {
     maxAttacks: 1, canAttackAfterMove: false,
     desc: '專門對空：對空攻擊 70（射程 5），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。每回合只可做一次動作（移動或攻擊）。'
   }
+};
+
+// 地雷設定（集中配置）
+const MINE_CONFIG = {
+  name: '地雷', en: 'Mine', short: '雷',
+  cost: 50,
+  maxPerSide: 2,          // 每方每場最多購買／部署 2 個
+  damage: 150,            // 觸發傷害（固定 HP，不受 HP 倍率影響）
+  detectRange: 2,         // 己方步兵自動發現敵方地雷的距離
+  defuseRange: 1,         // 步兵拆雷所需距離（相鄰）
+  deployTerrains: ['plain', 'bridge'], // 只可部署於平原或橋樑
+  desc: '開戰前購買及部署。只可放置於己方部署區的平原或橋樑，每格最多 1 個，不可與地面單位重疊。每方每場最多 2 個。踩中敵方地雷的地面單位受到 150 傷害並立即停止移動；戰機不受影響。己方步兵可在 2 格內發現敵方地雷，並在相鄰時拆除（消耗 1 AP 及該步兵本回合唯一一次行動）。'
 };
 
 // 兵種克制系統（集中配置）：counters[attacker] = 被該兵種克制的目標兵種
@@ -868,7 +885,7 @@ const GAME_STATE = {
   credits: GAME_SETTINGS.credits,
   // 這局遊戲實際套用的 HP 倍率：只在新遊戲開始時由 GAME_SETTINGS.hpMultiplier 鎖定
   hpMultiplier: GAME_SETTINGS.hpMultiplier,
-  purchase: { infantry: 0, tank: 0, artillery: 0, aircraft: 0, antiAir: 0 },
+  purchase: { infantry: 0, tank: 0, artillery: 0, aircraft: 0, antiAir: 0, mine: 0 },
 
   deployPool: [],
   nextPoolId: 1,
@@ -876,6 +893,9 @@ const GAME_STATE = {
 
   units: [],
   nextUnitId: 1,
+  mines: [],
+  nextMineId: 1,
+  animation: null, // 逐格移動動畫狀態（播放期間鎖定操作）
 
   battle: {
     turn: 1,
@@ -1199,6 +1219,7 @@ const UNIT_SYSTEM = {
       movedThisTurn: false,
       attacksThisTurn: 0,
       actedThisTurn: false, // 每個回合每個單位只可做一次動作（移動或攻擊）
+      defusedThisTurn: false,
       anim: null,
       aiOldPos: null,
       aiTurnStart: null
@@ -1239,6 +1260,7 @@ const UNIT_SYSTEM = {
         u.movedThisTurn = false;
         u.attacksThisTurn = 0;
         u.actedThisTurn = false;
+        u.defusedThisTurn = false;
       }
     }
   },
@@ -1255,15 +1277,24 @@ const PURCHASE_SYSTEM = {
   reset() {
     GAME_STATE.credits = GAME_SETTINGS.credits;
     for (const type of UNIT_ORDER) GAME_STATE.purchase[type] = 0;
+    GAME_STATE.purchase.mine = 0;
   },
   getTotalCount() {
     return UNIT_ORDER.reduce((sum, type) => sum + GAME_STATE.purchase[type], 0);
+  },
+  getMineCount() {
+    return GAME_STATE.purchase.mine || 0;
   },
   getCapacity() {
     // 一個格只可容納一個單位，部署區總容量 = 格數
     return MAP_SYSTEM.getDeployZoneTileCount();
   },
   canBuyDueToCapacity(type) {
+    if (type === 'mine') {
+      return this.getMineCount() < MINE_CONFIG.maxPerSide
+        ? { ok: true }
+        : { ok: false, reason: `每方每場最多購買 ${MINE_CONFIG.maxPerSide} 個地雷。` };
+    }
     const def = UNIT_TYPES[type];
     if (!def) return { ok: false, reason: '未知兵種' };
     const cap = this.getCapacity();
@@ -1274,6 +1305,13 @@ const PURCHASE_SYSTEM = {
     return { ok: true };
   },
   buy(type) {
+    if (type === 'mine') {
+      if (this.getMineCount() >= MINE_CONFIG.maxPerSide) return { ok: false, reason: `每方每場最多購買 ${MINE_CONFIG.maxPerSide} 個地雷。` };
+      if (GAME_STATE.credits < MINE_CONFIG.cost) return { ok: false, reason: `Credits 不足，無法購買 ${MINE_CONFIG.name}。` };
+      GAME_STATE.credits -= MINE_CONFIG.cost;
+      GAME_STATE.purchase.mine = this.getMineCount() + 1;
+      return { ok: true, type, credits: GAME_STATE.credits };
+    }
     const def = UNIT_TYPES[type];
     if (!def) return { ok: false, reason: '未知兵種' };
     if (GAME_STATE.credits < def.cost) return { ok: false, reason: `Credits 不足，無法購買 ${def.name}。` };
@@ -1284,6 +1322,12 @@ const PURCHASE_SYSTEM = {
     return { ok: true, type, credits: GAME_STATE.credits };
   },
   remove(type) {
+    if (type === 'mine') {
+      if (this.getMineCount() <= 0) return { ok: false, reason: `尚未購買 ${MINE_CONFIG.name}。` };
+      GAME_STATE.purchase.mine = this.getMineCount() - 1;
+      GAME_STATE.credits += MINE_CONFIG.cost;
+      return { ok: true, type, credits: GAME_STATE.credits };
+    }
     const def = UNIT_TYPES[type];
     if (!def) return { ok: false, reason: '未知兵種' };
     if (GAME_STATE.purchase[type] <= 0) return { ok: false, reason: `尚未購買 ${def.name}。` };
@@ -1298,6 +1342,7 @@ const PURCHASE_SYSTEM = {
     for (const type of UNIT_ORDER) {
       for (let i = 0; i < GAME_STATE.purchase[type]; i++) order.push(type);
     }
+    for (let i = 0; i < this.getMineCount(); i++) order.push('mine');
     return { ok: true, order };
   },
   // 依設定 Credits 及部署區容量自動購買 AI 部隊（每個循環 1,000 Credits）
@@ -1325,6 +1370,24 @@ const PURCHASE_SYSTEM = {
   },
   getAIPurchaseCost() {
     return this.buildAIPurchase(GAME_SETTINGS.credits).reduce((sum, type) => sum + UNIT_TYPES[type].cost, 0);
+  },
+  // AI 購買計劃：與玩家相同規則，先用相同 Credits 預留最多 2 個地雷，再購買部隊（不超出部署區容量）
+  buildAIPurchasePlan(credits) {
+    const budget = typeof credits === 'number' ? credits : GAME_SETTINGS.credits;
+    let mineCount = Math.min(MINE_CONFIG.maxPerSide, Math.floor(Math.max(0, budget) / MINE_CONFIG.cost));
+    if (mineCount * MINE_CONFIG.cost >= budget && mineCount > 0) mineCount -= 1; // 至少保留金錢買部隊
+    if (mineCount > MINE_CONFIG.maxPerSide) mineCount = MINE_CONFIG.maxPerSide;
+    const remaining = Math.max(0, budget - mineCount * MINE_CONFIG.cost);
+    const cap = this.getCapacity();
+    const maxUnits = Math.max(0, cap - mineCount);
+    const units = this.buildAIPurchase(remaining).slice(0, maxUnits);
+    if (!units.length && mineCount > 0) {
+      // 極端情況下確保 AI 至少有一支地面部隊可作戰
+      units.push(...this.buildAIPurchase(budget - (mineCount - 1) * MINE_CONFIG.cost).slice(0, 1));
+      mineCount -= 1;
+    }
+    const cost = units.reduce((sum, type) => sum + UNIT_TYPES[type].cost, 0) + mineCount * MINE_CONFIG.cost;
+    return { units, mineCount, cost };
   }
 };
 
@@ -1372,6 +1435,9 @@ const DEPLOYMENT_SYSTEM = {
     GAME_STATE.ai.token += 1;
     GAME_STATE.units = [];
     GAME_STATE.nextUnitId = 1;
+    GAME_STATE.mines = [];
+    GAME_STATE.nextMineId = 1;
+    GAME_STATE.animation = null;
     GAME_STATE.effects = [];
     GAME_STATE.gameOver = null;
     GAME_STATE.deployPool = order.map(type => ({ pid: GAME_STATE.nextPoolId++, type }));
@@ -1393,15 +1459,22 @@ const DEPLOYMENT_SYSTEM = {
     GAME_STATE.deploySelectedPid = pid;
     return { ok: true, selected: item };
   },
+  getItemDef(type) {
+    return type === 'mine' ? MINE_CONFIG : UNIT_TYPES[type];
+  },
   canDeployAt(side, type, col, row) {
     if (!MAP_SYSTEM.inBounds(col, row)) return false;
+    if (type === 'mine') return MINE_SYSTEM.canPlaceMine(side, col, row).ok;
     if (!MAP_SYSTEM.inDeployZone(side, col, row)) return false;
     if (!TERRAIN_SYSTEM.isPassable(type, col, row)) return false;
     // 一個格只可以容納一個單位（不論地面或空中）
     if (UNIT_SYSTEM.getUnitAt(col, row)) return false;
+    // 地雷不可與地面單位重疊
+    if (UNIT_TYPES[type].layer === 'ground' && MINE_SYSTEM.getMineAt(col, row)) return false;
     return true;
   },
   getLegalDeployTiles(side, type) {
+    if (type === 'mine') return MINE_SYSTEM.getLegalMinePlacements(side);
     const result = [];
     for (const tile of MAP_SYSTEM.allTiles()) {
       if (this.canDeployAt(side, type, tile.col, tile.row)) result.push({ col: tile.col, row: tile.row });
@@ -1413,6 +1486,16 @@ const DEPLOYMENT_SYSTEM = {
     const idx = GAME_STATE.deployPool.findIndex(item => item.pid === pid);
     if (idx < 0) return { ok: false, reason: '找不到待部署部隊。' };
     const item = GAME_STATE.deployPool[idx];
+    if (item.type === 'mine') {
+      if (!this.canDeployAt('red', 'mine', col, row)) {
+        return { ok: false, reason: '此格無法部署地雷：需位於己方部署區的平原或橋樑，且不可與地面單位或地雷重疊。' };
+      }
+      const res = MINE_SYSTEM.placeMine('red', col, row);
+      if (!res.ok) return res;
+      GAME_STATE.deployPool.splice(idx, 1);
+      if (GAME_STATE.deploySelectedPid === pid) GAME_STATE.deploySelectedPid = null;
+      return { ok: true, mine: res.mine };
+    }
     if (!this.canDeployAt('red', item.type, col, row)) {
       return { ok: false, reason: '此格無法部署：需位於部署區、符合地形限制且同層未被佔用。' };
     }
@@ -1432,12 +1515,27 @@ const DEPLOYMENT_SYSTEM = {
     GAME_STATE.deploySelectedPid = item.pid;
     return { ok: true, item };
   },
+  undeployMine(mineId) {
+    if (GAME_STATE.phase !== 'UNIT_DEPLOYMENT') return { ok: false, reason: '目前不在部署階段。' };
+    const mine = MINE_SYSTEM.getMineById(mineId);
+    if (!mine || mine.side !== 'red') return { ok: false, reason: '找不到已部署地雷。' };
+    MINE_SYSTEM.removeMine(mineId);
+    const item = { pid: GAME_STATE.nextPoolId++, type: 'mine' };
+    GAME_STATE.deployPool.push(item);
+    GAME_STATE.deploySelectedPid = item.pid;
+    return { ok: true, item };
+  },
   clearDeployment() {
     if (GAME_STATE.phase !== 'UNIT_DEPLOYMENT') return { ok: false, reason: '目前不在部署階段。' };
     const redUnits = GAME_STATE.units.filter(u => u.side === 'red');
     GAME_STATE.units = GAME_STATE.units.filter(u => u.side !== 'red');
     for (const u of redUnits) {
       GAME_STATE.deployPool.push({ pid: GAME_STATE.nextPoolId++, type: u.type });
+    }
+    const redMines = MINE_SYSTEM.getMines().filter(m => m.side === 'red');
+    GAME_STATE.mines = MINE_SYSTEM.getMines().filter(m => m.side !== 'red');
+    for (const m of redMines) {
+      GAME_STATE.deployPool.push({ pid: GAME_STATE.nextPoolId++, type: 'mine' });
     }
     GAME_STATE.deploySelectedPid = null;
     return { ok: true };
@@ -1467,10 +1565,19 @@ const DEPLOYMENT_SYSTEM = {
     }
     return score;
   },
+  _scoreAIMineTile(col, row) {
+    const center = (MAP_SYSTEM.COLS - 1) / 2;
+    const frontRow = MAP_SYSTEM.getDeployFrontRow('blue');
+    const tile = MAP_SYSTEM.getTile(col, row);
+    let score = -Math.abs(row - frontRow) * 4 - Math.abs(col - center) * 3;
+    if (tile && tile.terrain === 'bridge') score += 12;
+    score += ((col * 31 + row * 17) % 5) * 0.25;
+    return score;
+  },
   deployAI() {
     const created = [];
-    const types = PURCHASE_SYSTEM.buildAIPurchase(GAME_SETTINGS.credits);
-    for (const type of types) {
+    const plan = PURCHASE_SYSTEM.buildAIPurchasePlan(GAME_SETTINGS.credits);
+    for (const type of plan.units) {
       const candidates = this.getLegalDeployTiles('blue', type);
       if (!candidates.length) continue;
       let best = null, bestScore = -Infinity;
@@ -1484,6 +1591,19 @@ const DEPLOYMENT_SYSTEM = {
         created.push(unit);
       }
     }
+    // AI 地雷：遵守與玩家相同限制（己方部署區、平原／橋樑、不與地面單位重疊、最多 2 個）
+    if (GAME_STATE.phase === 'UNIT_DEPLOYMENT') {
+      for (let i = 0; i < plan.mineCount; i++) {
+        const candidates = MINE_SYSTEM.getLegalMinePlacements('blue').filter(t => !UNIT_SYSTEM.getUnitAt(t.col, t.row));
+        if (!candidates.length) break;
+        let best = null, bestScore = -Infinity;
+        for (const tile of candidates) {
+          const score = this._scoreAIMineTile(tile.col, tile.row);
+          if (score > bestScore) { bestScore = score; best = tile; }
+        }
+        if (best) MINE_SYSTEM.placeMine('blue', best.col, best.row);
+      }
+    }
     return created;
   },
   startBattleFromDeployment() {
@@ -1493,10 +1613,13 @@ const DEPLOYMENT_SYSTEM = {
 
     this.deployAI();
     GAME_STATE.phase = 'BATTLE';
+    GAME_STATE.animation = null;
     GAME_STATE.effects = [];
     GAME_STATE.gameOver = null;
     GAME_STATE.battle = { turn: 1, side: 'red', ap: CONFIG.AP_PER_TURN, selectedUnitId: null, infoUnitId: null, mode: 'both' };
     TURN_SYSTEM.startTurn('red', 1);
+    MINE_SYSTEM.updateDiscovery('red');
+    MINE_SYSTEM.updateDiscovery('blue');
     GAME_STATE.ui.battleMessage = { text: '戰鬥開始！第 1 回合：輪到紅軍行動（2 AP）。', tone: 'good' };
     return { ok: true };
   }
@@ -1511,13 +1634,25 @@ const MOVEMENT_SYSTEM = {
     if (unit.layer === 'air') return true; // 戰機可飛越地形、地面部隊及敵軍
     if (!TERRAIN_SYSTEM.isPassable(unit.type, col, row)) return false;
     // 地面單位不能穿越或停留於任何地面單位（己方或敵方）所在格
-    return !UNIT_SYSTEM.getUnitAtLayer(col, row, 'ground');
+    if (UNIT_SYSTEM.getUnitAtLayer(col, row, 'ground')) return false;
+    // 己方地雷不可與地面單位重疊（敵方地雷不影響 Pathfinding，避免洩露隱藏位置）
+    if (typeof MINE_SYSTEM !== 'undefined') {
+      const mine = MINE_SYSTEM.getMineAt(col, row);
+      if (mine && mine.side === unit.side) return false;
+    }
+    return true;
   },
   _canStopAt(unit, col, row) {
     if (!MAP_SYSTEM.inBounds(col, row)) return false;
     if (!TERRAIN_SYSTEM.isPassable(unit.type, col, row)) return false;
     // 一個格只可以有一個單位：目的地不可有任何單位（地面或空中）
-    return !UNIT_SYSTEM.getUnitAt(col, row);
+    if (UNIT_SYSTEM.getUnitAt(col, row)) return false;
+    // 己方地雷不可與地面單位重疊（敵方地雷即使已發現仍可進入觸發；未發現更不可洩露）
+    if (unit.layer === 'ground' && typeof MINE_SYSTEM !== 'undefined') {
+      const mine = MINE_SYSTEM.getMineAt(col, row);
+      if (mine && mine.side === unit.side) return false;
+    }
+    return true;
   },
   computeReachableMap(unit) {
     const def = UNIT_TYPES[unit.type];
@@ -1544,8 +1679,9 @@ const MOVEMENT_SYSTEM = {
     if (!unit || unit.hp <= 0) return { ok: false, reason: '單位不存在。' };
     if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
     if (!GAME_STATE.units.includes(unit)) return { ok: false, reason: '單位不存在。' };
+    if (GAME_STATE.animation) return { ok: false, reason: '移動動畫播放中，請稍候。' };
     if (GAME_STATE.battle.side !== unit.side) return { ok: false, reason: '尚未輪到該陣營行動。' };
-    if (unit.actedThisTurn || unit.movedThisTurn || unit.attacksThisTurn > 0) {
+    if (unit.actedThisTurn || unit.movedThisTurn || unit.attacksThisTurn > 0 || unit.defusedThisTurn) {
       return { ok: false, reason: '此單位本回合已行動（每個單位每回合只可做一次動作）。' };
     }
     if (GAME_STATE.battle.ap < 1) return { ok: false, reason: 'AP 不足，請結束回合。' };
@@ -1563,21 +1699,157 @@ const MOVEMENT_SYSTEM = {
     }
     return moves;
   },
+  // 以現有 Pathfinding BFS 記錄重建完整逐格路線（由起點到目的地，包含起點及終點）
+  findPath(unit, col, row) {
+    if (!unit || !MAP_SYSTEM.inBounds(col, row)) return null;
+    const startId = MAP_SYSTEM.tileIndex(unit.col, unit.row);
+    const targetId = MAP_SYSTEM.tileIndex(col, row);
+    if (startId === targetId) return null;
+    if (!this._canStopAt(unit, col, row)) return null;
+    const visited = this.computeReachableMap(unit);
+    const target = visited.get(targetId);
+    if (!target || target.dist <= 0) return null;
+    const path = [];
+    let curId = targetId;
+    let guard = 0;
+    while (curId != null && guard < 200) {
+      const entry = visited.get(curId);
+      if (!entry) return null;
+      path.push({ col: entry.col, row: entry.row });
+      curId = entry.parent;
+      guard++;
+    }
+    path.reverse();
+    if (!path.length || path[0].col !== unit.col || path[0].row !== unit.row) return null;
+    return path;
+  },
+  // 同步移動（邏輯／測試及無動畫模式用）：逐步進入路線每一格並立即檢查地雷
   performMove(unitId, col, row) {
     const unit = UNIT_SYSTEM.getUnitById(unitId);
     if (!unit) return { ok: false, reason: '單位不存在。' };
     const check = this.canMoveNow(unit);
     if (!check.ok) return { ok: false, reason: check.reason };
-    const moves = this.getValidMoves(unit);
-    const target = moves.find(m => m.col === col && m.row === row);
-    if (!target) return { ok: false, reason: '無法移動到該格（地形、距離或佔用限制）。' };
+    const path = this.findPath(unit, col, row);
+    if (!path) return { ok: false, reason: '無法移動到該格（地形、距離或佔用限制）。' };
 
-    unit.col = col;
-    unit.row = row;
     unit.movedThisTurn = true;
     unit.actedThisTurn = true;
-    GAME_STATE.battle.ap -= 1;
-    return { ok: true, unit, apLeft: GAME_STATE.battle.ap };
+    GAME_STATE.battle.ap -= 1; // 整條移動路線只消耗 1 AP
+
+    let triggeredMine = null;
+    let discovered = [];
+    let stepsMoved = 0;
+    let victory = null;
+    let stoppedAtMine = false;
+    for (let i = 1; i < path.length; i++) {
+      const step = path[i];
+      unit.col = step.col;
+      unit.row = step.row;
+      stepsMoved = i;
+      const entry = MINE_SYSTEM.processUnitEntry(unit);
+      if (entry.discovered.length) discovered = discovered.concat(entry.discovered);
+      if (entry.triggeredMine) {
+        triggeredMine = entry.triggeredMine;
+        stoppedAtMine = true;
+        victory = entry.triggeredMine.victory || null;
+        break;
+      }
+      if (unit.hp <= 0 || !GAME_STATE.units.includes(unit)) break;
+    }
+    return {
+      ok: true, unit, apLeft: GAME_STATE.battle.ap, path,
+      stepsMoved, triggeredMine, stoppedAtMine, discovered, victory
+    };
+  },
+  _now() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  },
+  // 由 GAME_CONTROLLER.move 呼叫：先扣 1 AP 並鎖定，之後由 updateAnimation 逐格推進及檢查地雷
+  startAnimatedMove(unitId, col, row) {
+    if (GAME_STATE.animation) return { ok: false, reason: '移動動畫播放中，請稍候。' };
+    const unit = UNIT_SYSTEM.getUnitById(unitId);
+    if (!unit) return { ok: false, reason: '單位不存在。' };
+    const check = this.canMoveNow(unit);
+    if (!check.ok) return { ok: false, reason: check.reason };
+    const path = this.findPath(unit, col, row);
+    if (!path) return { ok: false, reason: '無法移動到該格（地形、距離或佔用限制）。' };
+
+    unit.movedThisTurn = true;
+    unit.actedThisTurn = true;
+    GAME_STATE.battle.ap -= 1; // 整條移動路線只消耗 1 AP
+
+    const now = this._now();
+    const stepMs = Math.max(1, CONFIG.MOVE_STEP_MS || 150);
+    const from = HEX_GRID.tileToWorld(unit.col, unit.row);
+    const first = path[1];
+    const to = HEX_GRID.tileToWorld(first.col, first.row);
+    const anim = {
+      type: 'move', unitId: unit.id, side: unit.side,
+      path, nextIndex: 1, stepsEntered: 0,
+      stepStartedAt: now, stepDuration: stepMs,
+      fromX: from.x, fromY: from.y, toX: to.x, toY: to.y,
+      triggeredMine: null, discovered: [], stoppedAtMine: false,
+      onComplete: null
+    };
+    GAME_STATE.animation = anim;
+    unit.anim = { fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, start: now, duration: stepMs };
+    return { ok: true, unit, apLeft: GAME_STATE.battle.ap, path, animation: anim };
+  },
+  _finishMoveAnimation(anim, unit, now) {
+    const result = {
+      ok: true, unit, unitId: anim.unitId, unitSide: anim.side, path: anim.path,
+      stepsEntered: anim.stepsEntered,
+      finalCol: unit ? unit.col : null, finalRow: unit ? unit.row : null,
+      triggeredMine: anim.triggeredMine, stoppedAtMine: anim.stoppedAtMine,
+      discovered: anim.discovered,
+      victory: anim.triggeredMine ? anim.triggeredMine.victory : null
+    };
+    if (unit) unit.anim = null;
+    if (GAME_STATE.animation === anim) GAME_STATE.animation = null;
+    if (typeof anim.onComplete === 'function') anim.onComplete(result);
+    return result;
+  },
+  // 每幀由 requestAnimationFrame loop 呼叫：平滑移動、逐格更新位置、每格即時檢查地雷
+  updateAnimation(now) {
+    const anim = GAME_STATE.animation;
+    if (!anim || anim.type !== 'move') return null;
+    const unit = UNIT_SYSTEM.getUnitById(anim.unitId);
+    if (!unit || unit.hp <= 0 || !GAME_STATE.units.includes(unit)) {
+      return this._finishMoveAnimation(anim, unit || null, now);
+    }
+    if (now - anim.stepStartedAt < anim.stepDuration) return null;
+
+    const step = anim.path[anim.nextIndex];
+    if (!step) return this._finishMoveAnimation(anim, unit, now);
+    unit.col = step.col;
+    unit.row = step.row;
+    unit.anim = null;
+    anim.stepsEntered = anim.nextIndex;
+
+    const entry = MINE_SYSTEM.processUnitEntry(unit);
+    if (entry.discovered.length) anim.discovered = anim.discovered.concat(entry.discovered);
+    if (entry.triggeredMine) {
+      anim.triggeredMine = entry.triggeredMine;
+      anim.stoppedAtMine = true;
+      return this._finishMoveAnimation(anim, unit, now); // 立即停止剩餘移動
+    }
+    if (!GAME_STATE.units.includes(unit) || unit.hp <= 0) {
+      return this._finishMoveAnimation(anim, unit, now);
+    }
+    if (anim.nextIndex >= anim.path.length - 1) {
+      return this._finishMoveAnimation(anim, unit, now);
+    }
+    // 下一格：由現時格平滑移動到下一格
+    anim.nextIndex += 1;
+    const nextStep = anim.path[anim.nextIndex];
+    const from = HEX_GRID.tileToWorld(unit.col, unit.row);
+    const to = HEX_GRID.tileToWorld(nextStep.col, nextStep.row);
+    const start = now;
+    anim.stepStartedAt = start;
+    anim.fromX = from.x; anim.fromY = from.y;
+    anim.toX = to.x; anim.toY = to.y;
+    unit.anim = { fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, start, duration: anim.stepDuration };
+    return null;
   }
 };
 
@@ -1776,6 +2048,190 @@ const COMBAT_SYSTEM = {
 };
 
 /* =========================================================================
+   MINE_SYSTEM —— 地雷購買後部署、隱藏偵察、拆除、觸發
+   ========================================================================= */
+const MINE_SYSTEM = {
+  _now() {
+    return (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+  },
+  getMines() {
+    if (!Array.isArray(GAME_STATE.mines)) GAME_STATE.mines = [];
+    return GAME_STATE.mines;
+  },
+  getMineById(id) {
+    return this.getMines().find(m => m.id === id) || null;
+  },
+  getMineAt(col, row) {
+    return this.getMines().find(m => m.col === col && m.row === row) || null;
+  },
+  countMinesForSide(side) {
+    return this.getMines().reduce((n, m) => n + (m.side === side ? 1 : 0), 0);
+  },
+  getMinesForSide(side) {
+    return this.getMines().filter(m => m.side === side);
+  },
+  getKnownMinesForSide(side) {
+    // 己方地雷永遠知道；敵方地雷只有已發現（revealed）才可被該方知道
+    return this.getMines()
+      .filter(m => m.side === side || m.revealed === true)
+      .map(m => Object.assign({}, m));
+  },
+  getVisibleMinesForSide(viewerSide) {
+    return this.getMines().filter(m => m.side === viewerSide || m.revealed === true);
+  },
+  isMineVisibleTo(mine, viewerSide) {
+    return !!mine && (mine.side === viewerSide || mine.revealed === true);
+  },
+  createMine(side, col, row, options = {}) {
+    let id = options.id;
+    if (!id) {
+      id = 'm' + (GAME_STATE.nextMineId || 1);
+      GAME_STATE.nextMineId = (GAME_STATE.nextMineId || 1) + 1;
+    }
+    return { id, side, col, row, revealed: !!options.revealed };
+  },
+  canPlaceMine(side, col, row) {
+    if (!MAP_SYSTEM.inBounds(col, row)) return { ok: false, reason: '位置超出地圖。' };
+    if (!MAP_SYSTEM.inDeployZone(side, col, row)) return { ok: false, reason: '地雷只可部署於己方部署區。' };
+    const tile = MAP_SYSTEM.getTile(col, row);
+    if (!tile || !MINE_CONFIG.deployTerrains.includes(tile.terrain)) {
+      return { ok: false, reason: '地雷只可放置於平原或橋樑。' };
+    }
+    if (this.getMineAt(col, row)) return { ok: false, reason: '此格已有地雷（每格最多 1 個地雷）。' };
+    if (UNIT_SYSTEM.getUnitAtLayer(col, row, 'ground')) {
+      return { ok: false, reason: '地雷不可與任何地面單位重疊。' };
+    }
+    if (this.countMinesForSide(side) >= MINE_CONFIG.maxPerSide) {
+      return { ok: false, reason: `每方每場最多部署 ${MINE_CONFIG.maxPerSide} 個地雷。` };
+    }
+    return { ok: true };
+  },
+  getLegalMinePlacements(side) {
+    const result = [];
+    for (const tile of MAP_SYSTEM.allTiles()) {
+      if (this.canPlaceMine(side, tile.col, tile.row).ok) result.push({ col: tile.col, row: tile.row });
+    }
+    return result;
+  },
+  placeMine(side, col, row, options = {}) {
+    if (!options.force && GAME_STATE.phase !== 'UNIT_DEPLOYMENT') {
+      return { ok: false, reason: '地雷只可以在開戰前購買及部署。' };
+    }
+    const check = this.canPlaceMine(side, col, row);
+    if (!check.ok) return check;
+    const mine = this.createMine(side, col, row, options);
+    this.getMines().push(mine);
+    return { ok: true, mine };
+  },
+  removeMine(mineId) {
+    const list = this.getMines();
+    const idx = list.findIndex(m => m.id === mineId);
+    if (idx < 0) return null;
+    return list.splice(idx, 1)[0];
+  },
+  // 己方步兵自動發現距離 <= 2 的敵方地雷（永久顯示、不消耗 AP、戰機不參與）
+  updateDiscovery(side) {
+    const discovered = [];
+    if (!side) return discovered;
+    const infantry = GAME_STATE.units.filter(u => u.side === side && u.type === 'infantry' && u.hp > 0);
+    if (!infantry.length) return discovered;
+    for (const mine of this.getMines()) {
+      if (mine.side === side || mine.revealed) continue;
+      for (const u of infantry) {
+        if (HEX_GRID.distance(u, mine) <= MINE_CONFIG.detectRange) {
+          mine.revealed = true;
+          discovered.push(mine);
+          break;
+        }
+      }
+    }
+    return discovered;
+  },
+  updateDiscoveryAll() {
+    return { red: this.updateDiscovery('red'), blue: this.updateDiscovery('blue') };
+  },
+  canDefuse(unit, mine) {
+    if (!unit || !mine) return { ok: false, reason: '目標不存在。' };
+    if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
+    if (unit.hp <= 0 || !GAME_STATE.units.includes(unit)) return { ok: false, reason: '單位不存在。' };
+    if (mine.side === unit.side) return { ok: false, reason: '不能拆除己方地雷。' };
+    if (unit.type !== 'infantry') return { ok: false, reason: '只有步兵可以安全拆除地雷。' };
+    if (GAME_STATE.battle.side !== unit.side) return { ok: false, reason: '尚未輪到該陣營行動。' };
+    if (unit.actedThisTurn || unit.movedThisTurn || unit.attacksThisTurn > 0 || unit.defusedThisTurn) {
+      return { ok: false, reason: '此單位本回合已行動（每個單位每回合只可做一次動作）。' };
+    }
+    if (GAME_STATE.battle.ap < 1) return { ok: false, reason: 'AP 不足，請結束回合。' };
+    if (!this.getMines().includes(mine)) return { ok: false, reason: '地雷不存在。' };
+    if (!mine.revealed) return { ok: false, reason: '尚未發現該地雷，無法拆除。' };
+    if (HEX_GRID.distance(unit, mine) !== MINE_CONFIG.defuseRange) {
+      return { ok: false, reason: '步兵必須與地雷相鄰（距離 1 格）才可拆雷。' };
+    }
+    return { ok: true };
+  },
+  getDefusableMines(unit) {
+    if (!unit) return [];
+    return this.getMines().filter(m => this.canDefuse(unit, m).ok);
+  },
+  performDefuse(unitId, mineId) {
+    const unit = UNIT_SYSTEM.getUnitById(unitId);
+    const mine = this.getMineById(mineId);
+    const check = this.canDefuse(unit, mine);
+    if (!check.ok) return check;
+    this.removeMine(mineId);
+    unit.defusedThisTurn = true;
+    unit.actedThisTurn = true; // 拆雷算作步兵本回合唯一一次行動
+    GAME_STATE.battle.ap -= 1;
+    if (GAME_STATE.battle.selectedUnitId === unit.id) GAME_STATE.battle.infoUnitId = unit.id;
+    return { ok: true, unit, mine, apLeft: GAME_STATE.battle.ap };
+  },
+  triggerMine(mine, unit) {
+    const list = this.getMines();
+    const idx = list.indexOf(mine);
+    if (idx < 0) return null;
+    list.splice(idx, 1); // 觸發後立即消失
+    const damage = MINE_CONFIG.damage;
+    unit.hp = Math.max(0, unit.hp - damage);
+    const killed = unit.hp <= 0;
+    const pos = HEX_GRID.tileToWorld(mine.col, mine.row);
+    const now = this._now();
+    if (Array.isArray(GAME_STATE.effects)) {
+      GAME_STATE.effects.push({ type: 'mineExplosion', x: pos.x, y: pos.y, start: now, duration: 650 });
+      GAME_STATE.effects.push({ type: 'damage', x: pos.x, y: pos.y, amount: damage, killed, color: '#ff5a5a', start: now, duration: 1100 });
+      if (killed) {
+        GAME_STATE.effects.push({
+          type: 'death', x: pos.x, y: pos.y,
+          color: unit.side === 'red' ? CONFIG.COLORS.red : CONFIG.COLORS.blue,
+          start: now + 60, duration: 680
+        });
+      }
+    }
+    if (killed) {
+      UNIT_SYSTEM.removeUnit(unit.id);
+      if (GAME_STATE.battle.selectedUnitId === unit.id) GAME_STATE.battle.selectedUnitId = null;
+      if (GAME_STATE.battle.infoUnitId === unit.id) {
+        GAME_STATE.battle.infoUnitId = GAME_STATE.battle.selectedUnitId;
+      }
+    }
+    const victory = VICTORY_SYSTEM.evaluate();
+    return { triggered: true, mine, damage, killed, remainingHp: unit.hp, victory };
+  },
+  processUnitEntry(unit) {
+    const result = { triggeredMine: null, discovered: [] };
+    if (!unit || unit.hp <= 0 || !GAME_STATE.units.includes(unit)) return result;
+    if (unit.layer === 'ground') {
+      const mine = this.getMineAt(unit.col, unit.row);
+      if (mine && mine.side !== unit.side) {
+        result.triggeredMine = this.triggerMine(mine, unit);
+      }
+    }
+    if (unit.hp > 0 && GAME_STATE.units.includes(unit) && unit.type === 'infantry') {
+      result.discovered = this.updateDiscovery(unit.side);
+    }
+    return result;
+  }
+};
+
+/* =========================================================================
    TURN_SYSTEM —— 回合及 AP
    ========================================================================= */
 const TURN_SYSTEM = {
@@ -1797,6 +2253,7 @@ const TURN_SYSTEM = {
         u.aiTurnStart = { col: u.col, row: u.row };
       }
     }
+    if (typeof MINE_SYSTEM !== 'undefined') MINE_SYSTEM.updateDiscovery(side);
     return { side, turn: GAME_STATE.battle.turn, ap: GAME_STATE.battle.ap };
   },
   endTurn() {
@@ -1996,16 +2453,22 @@ const AI_SYSTEM = {
     this._plan = null;
   },
 
-  _cloneSimFromGame() {
+  _cloneSimFromGame(side) {
+    const knownSide = side || GAME_STATE.battle.side;
+    const mines = typeof MINE_SYSTEM !== 'undefined'
+      ? MINE_SYSTEM.getKnownMinesForSide(knownSide)
+      : (GAME_STATE.mines || []).map(m => Object.assign({}, m));
     return {
       units: GAME_STATE.units.map(u => Object.assign({}, u, { anim: null })),
-      battle: { turn: GAME_STATE.battle.turn, side: GAME_STATE.battle.side, ap: GAME_STATE.battle.ap }
+      battle: { turn: GAME_STATE.battle.turn, side: GAME_STATE.battle.side, ap: GAME_STATE.battle.ap },
+      mines
     };
   },
   _cloneSim(sim) {
     return {
       units: sim.units.map(u => Object.assign({}, u)),
-      battle: { turn: sim.battle.turn, side: sim.battle.side, ap: sim.battle.ap }
+      battle: { turn: sim.battle.turn, side: sim.battle.side, ap: sim.battle.ap },
+      mines: (sim.mines || []).map(m => Object.assign({}, m))
     };
   },
   _withSim(sim, fn) {
@@ -2013,8 +2476,10 @@ const AI_SYSTEM = {
     const savedBattle = GAME_STATE.battle;
     const savedPhase = GAME_STATE.phase;
     const savedGameOver = GAME_STATE.gameOver;
+    const savedMines = GAME_STATE.mines;
     GAME_STATE.units = sim.units;
     GAME_STATE.battle = sim.battle;
+    GAME_STATE.mines = sim.mines || [];
     GAME_STATE.phase = 'BATTLE';
     GAME_STATE.gameOver = null;
     try {
@@ -2022,6 +2487,7 @@ const AI_SYSTEM = {
     } finally {
       GAME_STATE.units = savedUnits;
       GAME_STATE.battle = savedBattle;
+      GAME_STATE.mines = savedMines;
       GAME_STATE.phase = savedPhase;
       GAME_STATE.gameOver = savedGameOver;
     }
@@ -2030,25 +2496,36 @@ const AI_SYSTEM = {
     const parts = [sim.battle.turn, sim.battle.side, sim.battle.ap];
     for (const u of sim.units) {
       if (u.hp <= 0) continue;
-      parts.push(u.id, u.side, u.type, u.col, u.row, Math.round(u.hp), u.movedThisTurn ? 1 : 0, u.attacksThisTurn, u.actedThisTurn ? 1 : 0);
+      parts.push(u.id, u.side, u.type, u.col, u.row, Math.round(u.hp), u.movedThisTurn ? 1 : 0, u.attacksThisTurn, u.actedThisTurn ? 1 : 0, u.defusedThisTurn ? 1 : 0);
+    }
+    const mines = sim.mines || [];
+    if (mines.length) {
+      parts.push('mines');
+      for (const m of mines) parts.push(m.id, m.side, m.col, m.row, m.revealed ? 1 : 0);
     }
     return parts.join('|');
   },
   _stateSignature() {
-    return this._simSignature({ units: GAME_STATE.units, battle: GAME_STATE.battle });
+    return this._simSignature({ units: GAME_STATE.units, battle: GAME_STATE.battle, mines: GAME_STATE.mines || [] });
   },
   _cleanAction(action) {
     if (!action) return null;
     if (action.type === 'attack') return { type: 'attack', attackerId: action.attackerId, targetId: action.targetId };
+    if (action.type === 'defuse') return { type: 'defuse', unitId: action.unitId, mineId: action.mineId };
     return { type: 'move', unitId: action.unitId, col: action.col, row: action.row };
   },
   _isActionLegalNow(action, side) {
     if (!action) return false;
-    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== side || GAME_STATE.battle.ap < 1) return false;
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== side || GAME_STATE.battle.ap < 1 || GAME_STATE.animation) return false;
     if (action.type === 'attack') {
       const atk = UNIT_SYSTEM.getUnitById(action.attackerId);
       const tgt = UNIT_SYSTEM.getUnitById(action.targetId);
       return !!(atk && tgt && COMBAT_SYSTEM.getAttackReason(atk, tgt) === null);
+    }
+    if (action.type === 'defuse') {
+      const unit = UNIT_SYSTEM.getUnitById(action.unitId);
+      const mine = typeof MINE_SYSTEM !== 'undefined' ? MINE_SYSTEM.getMineById(action.mineId) : null;
+      return !!(unit && mine && MINE_SYSTEM.canDefuse(unit, mine).ok);
     }
     if (action.type === 'move') {
       const unit = UNIT_SYSTEM.getUnitById(action.unitId);
@@ -2067,6 +2544,7 @@ const AI_SYSTEM = {
         u.movedThisTurn = false;
         u.attacksThisTurn = 0;
         u.actedThisTurn = false;
+        u.defusedThisTurn = false;
       }
     }
   },
@@ -2086,13 +2564,42 @@ const AI_SYSTEM = {
         if (idx >= 0) sim.units.splice(idx, 1);
       }
     } else if (action.type === 'move') {
-      const unit = sim.units.find(u => u.id === action.unitId);
-      if (!unit) return;
-      unit.col = action.col;
-      unit.row = action.row;
-      unit.movedThisTurn = true;
-      unit.actedThisTurn = true;
-      sim.battle.ap -= 1;
+      this._withSim(sim, () => {
+        const unit = sim.units.find(u => u.id === action.unitId);
+        if (!unit) return;
+        unit.movedThisTurn = true;
+        unit.actedThisTurn = true;
+        sim.battle.ap -= 1;
+        const path = MOVEMENT_SYSTEM.findPath(unit, action.col, action.row);
+        const steps = path ? path.slice(1) : [{ col: action.col, row: action.row }];
+        for (const step of steps) {
+          unit.col = step.col;
+          unit.row = step.row;
+          if (unit.layer !== 'ground') continue;
+          const mine = (sim.mines || []).find(m => m.col === step.col && m.row === step.row && m.side !== unit.side);
+          if (mine) {
+            const mi = sim.mines.indexOf(mine);
+            if (mi >= 0) sim.mines.splice(mi, 1);
+            unit.hp = Math.max(0, unit.hp - MINE_CONFIG.damage);
+            if (unit.hp <= 0) {
+              const ui = sim.units.indexOf(unit);
+              if (ui >= 0) sim.units.splice(ui, 1);
+            }
+            break; // 觸發地雷立即停止剩餘移動
+          }
+        }
+      });
+    } else if (action.type === 'defuse') {
+      this._withSim(sim, () => {
+        const unit = sim.units.find(u => u.id === action.unitId);
+        const mine = (sim.mines || []).find(m => m.id === action.mineId);
+        if (!unit || !mine) return;
+        const mi = sim.mines.indexOf(mine);
+        if (mi >= 0) sim.mines.splice(mi, 1);
+        unit.actedThisTurn = true;
+        unit.defusedThisTurn = true;
+        sim.battle.ap -= 1;
+      });
     }
     if (sim.battle.ap <= 0) this._simEndTurn(sim);
   },
@@ -2140,6 +2647,7 @@ const AI_SYSTEM = {
   _generateActions(sim, side, limits) {
     return this._withSim(sim, () => {
       const attacks = [];
+      const defuses = [];
       const moves = [];
       const sideUnits = sim.units.filter(u => u.side === side && u.hp > 0);
       const enemies = sim.units.filter(u => u.side !== side && u.hp > 0);
@@ -2155,6 +2663,14 @@ const AI_SYSTEM = {
           const threat = this._targetThreat(target);
           const order = (killed ? 1e7 : 0) + (adv ? 1e6 : 0) + Math.min(5000, threat) * 10 + p.damage * 100 + (target.maxHp - target.hp) * 0.1;
           attacks.push({ type: 'attack', side, attackerId: unit.id, targetId: target.id, _order: order });
+        }
+        if (unit.type === 'infantry') {
+          for (const mine of (sim.mines || [])) {
+            if (mine.side === side || !mine.revealed) continue;
+            if (MINE_SYSTEM.canDefuse(unit, mine).ok) {
+              defuses.push({ type: 'defuse', side, unitId: unit.id, mineId: mine.id, _order: 3000000 + Math.min(100000, this._targetThreat({ type: 'infantry', hp: 1, maxHp: 1 })) });
+            }
+          }
         }
         if (limits.maxMoves > 0) {
           const tgtList = enemies.filter(e => def.targets.includes(e.layer));
@@ -2174,10 +2690,12 @@ const AI_SYSTEM = {
         }
       }
       attacks.sort((a, b) => b._order - a._order);
+      defuses.sort((a, b) => b._order - a._order);
       moves.sort((a, b) => b._order - a._order);
       const result = [];
       const maxA = Math.max(0, limits.maxAttacks);
       for (let i = 0; i < Math.min(maxA, attacks.length); i++) result.push(attacks[i]);
+      for (const d of defuses) result.push(d);
       const seen = new Set();
       let moveCount = 0;
       for (const m of moves) {
@@ -2208,6 +2726,10 @@ const AI_SYSTEM = {
         const sign = u.side === rootSide ? 1 : -1;
         const hpRatio = Math.max(0, Math.min(1, u.hp / u.maxHp));
         score += sign * UNIT_TYPES[u.type].cost * (0.35 + 0.65 * hpRatio);
+      }
+      // 已知道的地雷價值：己方地雷為資產，已發現敵方地雷為威脅（拆除可提升分數）
+      for (const m of (sim.mines || [])) {
+        score += (m.side === rootSide ? 1 : -1) * MINE_CONFIG.cost * 1.2;
       }
       let threatDiff = 0;
       let posDiff = 0;
@@ -2320,7 +2842,7 @@ const AI_SYSTEM = {
     this._ctx = ctx;
     let result;
     try {
-      const sim = this._cloneSimFromGame();
+      const sim = this._cloneSimFromGame(side);
       result = this._search(sim, AI_SETTINGS.searchDepth, -Infinity, Infinity, side, 0);
     } finally {
       this._ctx = null;
@@ -2337,7 +2859,7 @@ const AI_SYSTEM = {
     const firstAction = this._cleanAction(rootActions[0]);
     if (rootActions.length > 1) {
       const queue = [];
-      const temp = this._cloneSimFromGame();
+      const temp = this._cloneSimFromGame(side);
       for (let i = 0; i < rootActions.length - 1; i++) {
         this._applySimAction(temp, rootActions[i]);
         if (temp.battle.side !== side) break;
@@ -2495,6 +3017,9 @@ const RENDER_SYSTEM = {
 
   loop(now) {
     requestAnimationFrame((t) => this.loop(t));
+    if (typeof MOVEMENT_SYSTEM !== 'undefined' && GAME_STATE.animation) {
+      MOVEMENT_SYSTEM.updateAnimation(now);
+    }
     this.render(now);
   },
 
@@ -2675,17 +3200,19 @@ const RENDER_SYSTEM = {
     const pos = this.getUnitMarkerWorldPos(unit);
     let px = pos.x, py = pos.y;
 
-    // 移動插值動畫（純視覺）
+    // 逐格移動插值動畫（純視覺；位置及地雷判定由 MOVEMENT_SYSTEM.updateAnimation 處理）
     if (unit.anim) {
-      const dur = unit.anim.duration || 240;
-      const t = (now - unit.anim.start) / dur;
-      if (t >= 1) {
-        unit.anim = null;
-      } else if (t >= 0) {
-        const e = 1 - Math.pow(1 - Math.max(0, t), 2);
-        px = unit.anim.fromX + (pos.x - unit.anim.fromX) * e;
-        py = unit.anim.fromY + (pos.y - unit.anim.fromY) * e;
-      }
+      const a = unit.anim;
+      const dur = a.duration || CONFIG.MOVE_STEP_MS || 150;
+      const rawT = (now - a.start) / dur;
+      const t = Math.max(0, Math.min(1, rawT));
+      const fromX = a.fromX != null ? a.fromX : pos.x;
+      const fromY = a.fromY != null ? a.fromY : pos.y;
+      const toX = a.toX != null ? a.toX : pos.x;
+      const toY = a.toY != null ? a.toY : pos.y;
+      const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      px = fromX + (toX - fromX) * e;
+      py = fromY + (toY - fromY) * e;
     }
 
     const isAir = unit.layer === 'air';
@@ -2777,6 +3304,60 @@ const RENDER_SYSTEM = {
     ctx.restore();
   },
 
+  _drawMine(mine, now, defusable) {
+    const ctx = this.ctx;
+    const S = CONFIG.HEX_SIZE;
+    const c = HEX_GRID.tileToWorld(mine.col, mine.row);
+    const isOwn = mine.side === 'red';
+    const r = S * 0.30;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+    ctx.beginPath();
+    ctx.arc(c.x + 1.5, c.y + 2.5, r + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 外圍尖刺
+    ctx.strokeStyle = isOwn ? 'rgba(255, 214, 120, 0.95)' : 'rgba(255, 140, 130, 0.98)';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4 + Math.PI / 8;
+      ctx.beginPath();
+      ctx.moveTo(c.x + Math.cos(a) * r * 0.8, c.y + Math.sin(a) * r * 0.8);
+      ctx.lineTo(c.x + Math.cos(a) * r * 1.32, c.y + Math.sin(a) * r * 1.32);
+      ctx.stroke();
+    }
+    // 地雷本體
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#2c3740';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = isOwn ? '#ffd166' : '#ff8f83';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(c.x - r * 0.25, c.y - r * 0.28, r * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    ctx.fill();
+    ctx.fillStyle = isOwn ? '#ffe8ad' : '#ffd0ca';
+    ctx.font = '800 ' + Math.round(S * 0.30) + 'px "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(MINE_CONFIG.short, c.x, c.y + 0.5);
+
+    if (defusable) {
+      const pulse = 0.5 + 0.5 * Math.sin(now / 220);
+      ctx.strokeStyle = `rgba(120, 255, 190, ${0.65 + 0.3 * pulse})`;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r + 5 + pulse * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+  },
+
   _drawEffects(now) {
     const ctx = this.ctx;
     const cam = GAME_STATE.camera;
@@ -2821,8 +3402,34 @@ const RENDER_SYSTEM = {
         ctx.lineWidth = 4;
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
         ctx.strokeText('-' + e.amount, s.x, y);
-        ctx.fillStyle = e.killed ? '#ffd54f' : '#ffffff';
+        ctx.fillStyle = e.color || (e.killed ? '#ffd54f' : '#ffffff');
         ctx.fillText('-' + e.amount, s.x, y);
+        ctx.restore();
+      } else if (e.type === 'mineExplosion') {
+        const s = this.worldToScreen(e.x, e.y);
+        const scale = Math.max(0.75, Math.min(1.25, cam.zoom + 0.25));
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - t);
+        const radius = (10 + 44 * t) * scale;
+        ctx.fillStyle = 'rgba(255, 170, 70, 0.5)';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, radius * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ffcb6b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        for (let i = 0; i < 10; i++) {
+          const ang = i * Math.PI * 2 / 10 + 0.3;
+          const dist = (8 + 52 * t) * scale;
+          const px = s.x + Math.cos(ang) * dist;
+          const py = s.y + Math.sin(ang) * dist;
+          ctx.fillStyle = i % 2 ? '#ff7a5c' : '#ffd76a';
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1, 4 * (1 - t)) * scale * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       } else if (e.type === 'death') {
         const s = this.worldToScreen(e.x, e.y);
@@ -2891,6 +3498,7 @@ const RENDER_SYSTEM = {
     const pulse = 0.5 + 0.5 * Math.sin(now / 300);
     let selectedUnit = null;
     let attackSet = null;
+    const defusableMineSet = new Set();
 
     if (phase === 'UNIT_DEPLOYMENT') {
       const pending = GAME_STATE.deploySelectedPid != null ? DEPLOYMENT_SYSTEM.getPendingItem(GAME_STATE.deploySelectedPid) : null;
@@ -2901,7 +3509,9 @@ const RENDER_SYSTEM = {
         }
       }
       if (pending) {
-        const legal = DEPLOYMENT_SYSTEM.getLegalDeployTiles('red', pending.type);
+        const legal = pending.type === 'mine'
+          ? MINE_SYSTEM.getLegalMinePlacements('red')
+          : DEPLOYMENT_SYSTEM.getLegalDeployTiles('red', pending.type);
         for (const t of legal) {
           this._drawTileOverlay(t.col, t.row, `rgba(46, 204, 113, ${0.26 + 0.10 * pulse})`, 'rgba(87, 235, 154, 0.95)', 2.2, 2);
         }
@@ -2912,11 +3522,13 @@ const RENDER_SYSTEM = {
         selectedUnit = UNIT_SYSTEM.getUnitById(battle.selectedUnitId);
         if (selectedUnit && (selectedUnit.side !== 'red' || selectedUnit.hp <= 0)) selectedUnit = null;
       }
-      if (selectedUnit && battle.side === 'red' && !GAME_STATE.ai.running) {
+      if (selectedUnit && battle.side === 'red' && !GAME_STATE.ai.running && !GAME_STATE.animation) {
         const mode = battle.mode || 'both';
         const def = UNIT_TYPES[selectedUnit.type];
         const moves = MOVEMENT_SYSTEM.getValidMoves(selectedUnit);
         const attacks = COMBAT_SYSTEM.getValidAttacks(selectedUnit);
+        const defusableMines = MINE_SYSTEM.getDefusableMines(selectedUnit);
+        for (const dm of defusableMines) defusableMineSet.add(dm.id);
         const showMoveRange = (mode === 'both' || mode === 'move');
         const showAttackRange = (mode === 'both' || mode === 'attack');
         attackSet = new Set();
@@ -2978,6 +3590,10 @@ const RENDER_SYSTEM = {
             this._drawAttackRangeBoundary(selectedUnit, airRange, `rgba(255, 178, 74, ${0.86 + 0.12 * pulse})`, [8, 5]);
           }
         }
+        // 步兵可主動拆除的相鄰已發現敵方地雷：高亮提示
+        for (const dm of defusableMines) {
+          this._drawTileOverlay(dm.col, dm.row, `rgba(120, 255, 190, ${0.16 + 0.08 * pulse})`, 'rgba(140, 255, 200, 0.95)', 2.2, 2.2);
+        }
       } else if (selectedUnit && battle.side === 'red') {
         attackSet = new Set();
       }
@@ -2995,6 +3611,12 @@ const RENDER_SYSTEM = {
       ctx.lineWidth = 3;
       ctx.strokeStyle = 'rgba(255, 213, 79, 0.95)';
       ctx.stroke();
+    }
+
+    // 2.5) 地雷（己方地雷永遠可見；敵方地雷只有已發現才顯示）
+    if (typeof MINE_SYSTEM !== 'undefined') {
+      const visibleMines = MINE_SYSTEM.getVisibleMinesForSide('red');
+      for (const mine of visibleMines) this._drawMine(mine, now, defusableMineSet.has(mine.id));
     }
 
     // 3) 單位（先地面，後空中，讓空中疊在上層）
@@ -3186,7 +3808,7 @@ const UI_SYSTEM = {
       'deploy-pending-count', 'deploy-placed-count', 'deploy-pending-list', 'deploy-placed-list',
       'btn-clear-deploy', 'btn-start-battle', 'deploy-msg',
       'hud-turn', 'hud-side', 'hud-ap', 'hud-ap-text', 'hud-counts', 'unit-info',
-      'btn-move', 'btn-attack', 'btn-end-turn', 'battle-msg',
+      'btn-move', 'btn-attack', 'btn-defuse', 'btn-end-turn', 'battle-msg',
       'legend-grid', 'modal-gameover', 'gameover-content', 'btn-gameover-restart', 'btn-gameover-menu'
     ];
     for (const id of ids) this.el[id] = this.$(id);
@@ -3212,7 +3834,7 @@ const UI_SYSTEM = {
   },
 
   buildPurchaseCards() {
-    this.el['purchase-grid'].innerHTML = UNIT_ORDER.map(type => {
+    const unitCards = UNIT_ORDER.map(type => {
       const def = UNIT_TYPES[type];
       const canGround = def.targets.includes('ground');
       const canAir = def.targets.includes('air');
@@ -3238,6 +3860,29 @@ const UI_SYSTEM = {
         </div>
       </article>`;
     }).join('');
+    const m = MINE_CONFIG;
+    const mineCard = `<article class="unit-card mine-card" data-type="mine">
+      <div class="unit-card-head">
+        <span class="token-icon" aria-hidden="true">${m.short}</span>
+        <div class="name-wrap"><h3>${m.name}</h3><div class="unit-en">${m.en}</div></div>
+        <div class="price">${m.cost}<small> Cr</small></div>
+      </div>
+      <div class="stats-mini">
+        <div><span>觸發傷害</span><b>${m.damage}</b></div>
+        <div><span>每方上限</span><b>${m.maxPerSide}</b></div>
+        <div><span>觸發單位</span><b>地面</b></div>
+        <div><span>偵察範圍</span><b>${m.detectRange}</b></div>
+        <div><span>拆雷距離</span><b>${m.defuseRange}</b></div>
+        <div><span>可置地形</span><b>平原／橋</b></div>
+      </div>
+      <p class="card-desc">${m.desc}</p>
+      <div class="qty-row">
+        <button type="button" class="qty-btn" data-remove="mine" aria-label="移除${m.name}">−</button>
+        <div class="qty-display">已購買 <b data-count="mine">0</b> / ${m.maxPerSide}</div>
+        <button type="button" class="qty-btn plus" data-buy="mine" aria-label="購買${m.name}">＋</button>
+      </div>
+    </article>`;
+    this.el['purchase-grid'].innerHTML = unitCards + mineCard;
   },
 
   buildLegend() {
@@ -3297,7 +3942,7 @@ const UI_SYSTEM = {
       <p><b>目前設定：</b>地圖 ${s.mapCols} × ${s.mapRows} 排（直向長方形）・每局 ${s.credits} Credits・Unit HP 倍率 ×${s.hpMultiplier}。可在主選單「遊戲設定」調整地圖大小、每局 Credits 及 HP 倍率。</p>
       <h3>購買與部署</h3>
       <ul>
-        <li>每方初始 <b>${s.credits} Credits</b>（可在設定調整）；玩家可自由購買，同一兵種可購買多個；可移除已購買部隊退回 Credits；必須至少購買 1 個單位；未使用 Credits 不會帶入戰鬥，開戰後不能購買或獲得增援。購買價格不變。</li>
+        <li>每方初始 <b>${s.credits} Credits</b>（可在設定調整）；玩家可自由購買，同一兵種可購買多個；可移除已購買部隊退回 Credits；必須至少購買 1 個單位；未使用 Credits 不會帶入戰鬥，開戰後不能購買或獲得增援。購買價格不變。地雷亦只可在開戰前購買及部署（${MINE_CONFIG.cost} Credits，每方每場最多 ${MINE_CONFIG.maxPerSide} 個）。</li>
         <li>地圖為直向長方形六角形戰場，河流橫跨中央並設有 3 座橋樑。紅軍（玩家）部署區為最下方約 ${deployDepthText} 排（原本 3 排 + 50%，全寬 4 排＋第 5 排一半格），藍軍（AI）為最上方同樣範圍；部署位置必須符合兵種地形限制。</li>
         <li><b>每個格子只可容納 1 個單位（地面與空中不可同格）</b>；目前部署區最多容納 ${deployCap} 個單位（每方）。AI 使用相同 Credits 及自動合法部署。</li>
       </ul>
@@ -3343,16 +3988,24 @@ const UI_SYSTEM = {
         <tbody>${terrainRows}</tbody>
       </table></div>
       <p>注意：戰機不受任何地形通行限制，亦不受地形防禦加成影響。</p>
+      <h3>地雷系統</h3>
+      <ul>
+        <li>地雷價格 <b>${MINE_CONFIG.cost} Credits</b>，每方每場最多購買及部署 <b>${MINE_CONFIG.maxPerSide} 個</b>；只可在開戰前購買及部署，只能部署在己方合法部署區的<b>平原或橋樑</b>，每格最多 1 個地雷，不可與任何地面單位重疊。地雷不能移動，不計入全殲勝利條件，觸發或被拆除後立即消失且不能補充。</li>
+        <li><b>隱藏與偵察：</b>己方地雷永遠可見；敵方地雷初始隱藏。己方步兵與敵方地雷距離不超過 <b>${MINE_CONFIG.detectRange} 格</b>時會自動發現該地雷（不消耗 AP），已發現的地雷永久顯示。戰機不能偵察地雷。未發現的敵方地雷不影響 Pathfinding、移動範圍或路線預覽，不會洩露位置。</li>
+        <li><b>拆除地雷：</b>只有步兵可以安全拆雷；條件為地雷已被發現、步兵與地雷相鄰（距離 ${MINE_CONFIG.defuseRange} 格）、步兵本回合尚未行動、己方仍有至少 1 AP。拆雷消耗 1 AP，成功率 100%，地雷立即移除且不造成傷害，訊息顯示「地雷已拆除」；拆雷算作該步兵本回合唯一一次動作，之後不能再移動或攻擊。拆雷必須由玩家主動按「拆雷」按鈕，不會自動拆除。</li>
+        <li><b>觸發地雷：</b>步兵、坦克、大炮、防空車等地面單位進入敵方地雷格時立即停止移動，顯示地雷位置、播放爆炸動畫、扣除 <b>${MINE_CONFIG.damage} HP</b>、移除地雷、顯示紅色傷害數字 -${MINE_CONFIG.damage} 並更新 HP；HP 歸零則移除單位並檢查勝負。戰機不受地雷影響。</li>
+        <li><b>逐格移動動畫：</b>移動時使用現有 Pathfinding 的完整路線逐格移動（每格 ${CONFIG.MOVE_STEP_MS}ms，以 requestAnimationFrame 平滑顯示），每進入一格立即更新位置及檢查地雷；觸發地雷會立即停止剩餘移動。整條路線只消耗 1 AP，即使踩中地雷亦算完成該次行動、不退回 AP。動畫播放期間禁止再次移動、攻擊、拆雷、結束回合及重複扣除 AP。</li>
+      </ul>
       <h3>操作方式</h3>
       <ul>
         <li><b>滑鼠：</b>點擊選擇單位／目標格；按住拖動地圖；滾輪縮放；右上角按鈕可放大、縮小、重設畫面；左上角「重新開始」可隨時重開新一局。</li>
         <li><b>手機／平板：</b>點擊選擇單位與目標格；單指拖動地圖；雙指縮放；拖動或縮放不會誤觸移動。</li>
-        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍。選擇<b>大炮</b>時會顯示完整 ${UNIT_TYPES.artillery.range} 格對地理論射程、被中間森林格阻擋的灰色斜線區域，以及仍可合法攻擊的紅色標記敵軍。每個單位行動一次後，本回合不能再移動或攻擊。</li>
+        <li>戰鬥中先點擊己方單位，地圖會顯示其<b>移動半徑</b>（綠色可到達格）、<b>對地攻擊半徑</b>（淡紅色範圍＋紅實線，使用對地射程）及<b>對空攻擊半徑</b>（淡橙色範圍＋橙色虛線，使用對空射程）；點擊綠色格移動，或點擊紅色標記的敵軍攻擊。「移動／攻擊」按鈕可單獨聚焦顯示對應範圍；己方步兵相鄰已發現敵方地雷時「拆雷」按鈕可用。選擇<b>大炮</b>時會顯示完整 ${UNIT_TYPES.artillery.range} 格對地理論射程、被中間森林格阻擋的灰色斜線區域，以及仍可合法攻擊的紅色標記敵軍。每個單位行動一次後，本回合不能再移動或攻擊。</li>
         <li>顏色提示：紅軍紅色、藍軍藍色、可移動位置綠色高亮、攻擊半徑淡紅色、可攻擊目標紅色標記、已選擇單位黃色邊框。地形顏色：平原淺綠、森林深綠、河流鮮藍、橋樑橙棕。</li>
         <li>點擊敵方單位查看資料時，若已選擇己方單位，會顯示預計傷害、克制優勢（×2.0）／克制劣勢（×0.5）標籤及傷害組成；若火力被阻擋或射程不足，會顯示原有阻擋／不合法原因。</li>
       </ul>
       <h3>AI 行動原則</h3>
-      <p>AI 與玩家使用同一套規則及行動判定，並以 Alpha-Beta 深度搜尋推演多步行動（預設 4 步行動 ≈ 雙方各一回合的來回）：會考慮移動後攻擊、連續攻擊、對手反擊及兵種克制，按實際預計傷害評估；目標優先順序為 1）可直接消滅的目標 2）具有克制優勢的目標 3）威脅較高的目標 4）其他合法目標。AI 必須遵守射程、森林／敵軍火力阻擋、AP、每回合攻擊次數、森林與地形限制；無法行動時結束回合。</p>
+      <p>AI 與玩家使用同一套規則及行動判定，並以 Alpha-Beta 深度搜尋推演多步行動（預設 4 步行動 ≈ 雙方各一回合的來回）：會考慮兵種克制、對手反擊、逐格移動及地雷風險（只使用已發現／己方地雷資訊），按實際預計傷害評估；目標優先順序為 1）可直接消滅的目標 2）具有克制優勢的目標 3）威脅較高的目標 4）其他合法目標；步兵亦會考慮拆除已發現的相鄰敵方地雷。AI 與玩家共用同一 Pathfinding、逐格移動動畫、地雷觸發及拆卸判定、AP 與每回合每單位只可行動一次限制，並遵守射程、森林／敵軍火力阻擋、地形及部署限制；無法行動時結束回合。</p>
     `;
   },
 
@@ -3408,14 +4061,16 @@ const UI_SYSTEM = {
       const removeBtn = e.target.closest('[data-remove]');
       if (buyBtn) {
         const type = buyBtn.getAttribute('data-buy');
+        const def = type === 'mine' ? MINE_CONFIG : UNIT_TYPES[type];
         const res = PURCHASE_SYSTEM.buy(type);
-        if (res.ok) this.setMessage('purchase', `已購買 ${UNIT_TYPES[type].name}（-${UNIT_TYPES[type].cost} Credits）。`, 'good');
+        if (res.ok) this.setMessage('purchase', `已購買 ${def.name}（-${def.cost} Credits）。`, 'good');
         else this.setMessage('purchase', res.reason, 'error');
         this.updatePurchaseUI();
       } else if (removeBtn) {
         const type = removeBtn.getAttribute('data-remove');
+        const def = type === 'mine' ? MINE_CONFIG : UNIT_TYPES[type];
         const res = PURCHASE_SYSTEM.remove(type);
-        if (res.ok) this.setMessage('purchase', `已移除 ${UNIT_TYPES[type].name}（+${UNIT_TYPES[type].cost} Credits）。`, 'info');
+        if (res.ok) this.setMessage('purchase', `已移除 ${def.name}（+${def.cost} Credits）。`, 'info');
         else this.setMessage('purchase', res.reason, 'error');
         this.updatePurchaseUI();
       }
@@ -3443,7 +4098,9 @@ const UI_SYSTEM = {
       const pid = Number(btn.getAttribute('data-pid'));
       const res = DEPLOYMENT_SYSTEM.selectPending(pid);
       if (res.ok && res.selected) {
-        this.setMessage('deploy', `已選擇 ${UNIT_TYPES[res.selected.type].name}，請點擊綠色高亮格放置。`, 'info');
+        const def = DEPLOYMENT_SYSTEM.getItemDef(res.selected.type);
+        const hint = res.selected.type === 'mine' ? '請點擊己方部署區的平原或橋樑綠色高亮格放置地雷。' : '請點擊綠色高亮格放置。';
+        this.setMessage('deploy', `已選擇 ${def.name}，${hint}`, 'info');
       } else if (res.ok) {
         this.setMessage('deploy', '已取消選擇。', 'info');
       } else {
@@ -3452,6 +4109,14 @@ const UI_SYSTEM = {
       this.update();
     });
     el['deploy-placed-list'].addEventListener('click', (e) => {
+      const mineBtn = e.target.closest('[data-mid]');
+      if (mineBtn) {
+        const res = DEPLOYMENT_SYSTEM.undeployMine(mineBtn.getAttribute('data-mid'));
+        if (res.ok) this.setMessage('deploy', `已將 ${MINE_CONFIG.name} 移回待部署，請重新選擇位置。`, 'info');
+        else this.setMessage('deploy', res.reason, 'error');
+        this.update();
+        return;
+      }
       const btn = e.target.closest('[data-uid]');
       if (!btn) return;
       const uid = btn.getAttribute('data-uid');
@@ -3481,7 +4146,7 @@ const UI_SYSTEM = {
     // Battle buttons
     el['btn-move'].addEventListener('click', () => {
       const battle = GAME_STATE.battle;
-      if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running) return;
+      if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running || GAME_STATE.animation) return;
       battle.mode = battle.mode === 'move' ? 'both' : 'move';
       if (battle.mode === 'move') this.setMessage('battle', '移動半徑模式：綠色格為可到達位置，點擊綠色格移動（消耗 1 AP）。', 'info');
       else this.setMessage('battle', '已顯示移動半徑及攻擊半徑。', 'info');
@@ -3489,11 +4154,28 @@ const UI_SYSTEM = {
     });
     el['btn-attack'].addEventListener('click', () => {
       const battle = GAME_STATE.battle;
-      if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running) return;
+      if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running || GAME_STATE.animation) return;
       battle.mode = battle.mode === 'attack' ? 'both' : 'attack';
       if (battle.mode === 'attack') this.setMessage('battle', '攻擊範圍模式：淡紅色＝對地攻擊半徑（紅實線），橙色虛線＝對空攻擊半徑；點擊紅色標記的敵軍攻擊（消耗 1 AP）。', 'info');
       else this.setMessage('battle', '已顯示移動半徑及對地／對空攻擊範圍。', 'info');
       this.update();
+    });
+    el['btn-defuse'].addEventListener('click', () => {
+      const battle = GAME_STATE.battle;
+      if (GAME_STATE.phase !== 'BATTLE' || battle.side !== 'red' || GAME_STATE.ai.running || GAME_STATE.animation) return;
+      const unit = battle.selectedUnitId ? UNIT_SYSTEM.getUnitById(battle.selectedUnitId) : null;
+      if (!unit) return;
+      const mines = MINE_SYSTEM.getDefusableMines(unit);
+      if (!mines.length) {
+        this.setMessage('battle', '沒有可拆除的相鄰已發現地雷（只有步兵可拆雷、需相鄰且本回合尚未行動）。', 'warn');
+        this.update();
+        return;
+      }
+      const res = GAME_CONTROLLER.defuse(unit.id, mines[0].id);
+      if (!res.ok) {
+        this.setMessage('battle', res.reason || '無法拆雷。', 'error');
+        this.update();
+      }
     });
     el['btn-end-turn'].addEventListener('click', () => GAME_CONTROLLER.onPlayerEndTurn());
 
@@ -3621,7 +4303,10 @@ const UI_SYSTEM = {
   },
 
   startNewGame() {
-    if (typeof GAME_CONTROLLER !== 'undefined') GAME_CONTROLLER.clearAutoEnd();
+    if (typeof GAME_CONTROLLER !== 'undefined') {
+      GAME_CONTROLLER.clearAutoEnd();
+      GAME_CONTROLLER.cancelAnimation();
+    }
     if (typeof AI_SYSTEM !== 'undefined') AI_SYSTEM.clearPlan();
     GAME_STATE.ai.running = false;
     GAME_STATE.ai.token += 1;
@@ -3636,6 +4321,9 @@ const UI_SYSTEM = {
     GAME_STATE.deploySelectedPid = null;
     GAME_STATE.units = [];
     GAME_STATE.nextUnitId = 1;
+    GAME_STATE.mines = [];
+    GAME_STATE.nextMineId = 1;
+    GAME_STATE.animation = null;
     GAME_STATE.nextPoolId = 1;
     GAME_STATE.effects = [];
     GAME_STATE.gameOver = null;
@@ -3650,7 +4338,10 @@ const UI_SYSTEM = {
   },
 
   goMainMenu() {
-    if (typeof GAME_CONTROLLER !== 'undefined') GAME_CONTROLLER.clearAutoEnd();
+    if (typeof GAME_CONTROLLER !== 'undefined') {
+      GAME_CONTROLLER.clearAutoEnd();
+      GAME_CONTROLLER.cancelAnimation();
+    }
     if (typeof AI_SYSTEM !== 'undefined') AI_SYSTEM.clearPlan();
     GAME_STATE.ai.running = false;
     GAME_STATE.ai.token += 1;
@@ -3660,6 +4351,8 @@ const UI_SYSTEM = {
     GAME_STATE.deployPool = [];
     GAME_STATE.deploySelectedPid = null;
     GAME_STATE.units = [];
+    GAME_STATE.mines = [];
+    GAME_STATE.animation = null;
     this.hideModals();
     this.showScreen('menu');
   },
@@ -3709,6 +4402,17 @@ const UI_SYSTEM = {
       const capacityOk = PURCHASE_SYSTEM.canBuyDueToCapacity(type).ok;
       if (buyBtn) buyBtn.disabled = GAME_STATE.credits < def.cost || !capacityOk;
       if (removeBtn) removeBtn.disabled = count <= 0;
+    }
+    const mineCard = el['purchase-grid'].querySelector('.unit-card[data-type="mine"]');
+    if (mineCard) {
+      const mineCount = PURCHASE_SYSTEM.getMineCount();
+      mineCard.classList.toggle('purchased', mineCount > 0);
+      const countEl = mineCard.querySelector('[data-count="mine"]');
+      if (countEl) countEl.textContent = String(mineCount);
+      const buyBtn = mineCard.querySelector('[data-buy="mine"]');
+      const removeBtn = mineCard.querySelector('[data-remove="mine"]');
+      if (buyBtn) buyBtn.disabled = GAME_STATE.credits < MINE_CONFIG.cost || mineCount >= MINE_CONFIG.maxPerSide;
+      if (removeBtn) removeBtn.disabled = mineCount <= 0;
     }
     el['btn-purchase-next'].disabled = PURCHASE_SYSTEM.getTotalCount() < 1;
   },
@@ -3767,28 +4471,33 @@ const UI_SYSTEM = {
 
     el['deploy-pending-count'].textContent = String(GAME_STATE.deployPool.length);
     const redPlaced = GAME_STATE.units.filter(u => u.side === 'red');
-    el['deploy-placed-count'].textContent = String(redPlaced.length);
+    const redMines = MINE_SYSTEM.getMines().filter(m => m.side === 'red');
+    el['deploy-placed-count'].textContent = String(redPlaced.length + redMines.length);
 
     if (!GAME_STATE.deployPool.length) {
-      el['deploy-pending-list'].innerHTML = '<span class="empty-note">所有部隊已部署。</span>';
+      el['deploy-pending-list'].innerHTML = '<span class="empty-note">所有部隊及地雷已部署。</span>';
     } else {
       el['deploy-pending-list'].innerHTML = GAME_STATE.deployPool.map(item => {
-        const def = UNIT_TYPES[item.type];
+        const def = DEPLOYMENT_SYSTEM.getItemDef(item.type);
         const selected = GAME_STATE.deploySelectedPid === item.pid;
         return `<button type="button" class="pick-chip${selected ? ' selected' : ''}" data-pid="${item.pid}" aria-pressed="${selected}"><span class="mini-token red">${def.short}</span><span>${def.name}</span></button>`;
       }).join('');
     }
 
-    if (!redPlaced.length) {
-      el['deploy-placed-list'].innerHTML = '<span class="empty-note">尚未部署任何部隊。</span>';
+    if (!redPlaced.length && !redMines.length) {
+      el['deploy-placed-list'].innerHTML = '<span class="empty-note">尚未部署任何部隊或地雷。</span>';
     } else {
-      el['deploy-placed-list'].innerHTML = redPlaced.map(u => {
+      const unitHtml = redPlaced.map(u => {
         const def = UNIT_TYPES[u.type];
         return `<button type="button" class="pick-chip placed" data-uid="${u.id}" title="點擊撤下此單位"><span class="mini-token red">${def.short}</span><span>${def.name}</span><span class="chip-x">撤下</span></button>`;
       }).join('');
+      const mineHtml = redMines.map(m => {
+        return `<button type="button" class="pick-chip placed" data-mid="${m.id}" title="點擊撤下此地雷"><span class="mini-token red">${MINE_CONFIG.short}</span><span>${MINE_CONFIG.name}</span><span class="chip-x">撤下</span></button>`;
+      }).join('');
+      el['deploy-placed-list'].innerHTML = unitHtml + mineHtml;
     }
 
-    el['btn-clear-deploy'].disabled = redPlaced.length === 0;
+    el['btn-clear-deploy'].disabled = redPlaced.length === 0 && redMines.length === 0;
     el['btn-start-battle'].disabled = !(GAME_STATE.deployPool.length === 0 && redPlaced.length > 0);
 
     const msg = GAME_STATE.ui.deployMessage;
@@ -3857,7 +4566,7 @@ const UI_SYSTEM = {
       const layerText = infoUnit.layer === 'air' ? '空中層' : '地面層';
       let statusText = '';
       if (isOwn) {
-        const acted = infoUnit.actedThisTurn || infoUnit.movedThisTurn || infoUnit.attacksThisTurn > 0;
+        const acted = infoUnit.actedThisTurn || infoUnit.movedThisTurn || infoUnit.attacksThisTurn > 0 || infoUnit.defusedThisTurn;
         statusText = acted ? '本回合：已行動（每個單位每回合只可做一次動作）' : '本回合：可行動 1 次（移動或攻擊）';
       }
       const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(infoUnit);
@@ -3920,14 +4629,16 @@ const UI_SYSTEM = {
     }
 
     // 行動按鈕狀態
+    const animating = !!(typeof MOVEMENT_SYSTEM !== 'undefined' && GAME_STATE.animation);
     const selected = battle.selectedUnitId ? UNIT_SYSTEM.getUnitById(battle.selectedUnitId) : null;
     const selectedOwn = (isBattlePhase && selected && selected.side === 'red' && selected.hp > 0) ? selected : null;
     if (!selectedOwn) {
       battle.selectedUnitId = null;
       if (battle.mode !== 'both') battle.mode = 'both';
     }
-    const canMove = !!(redTurn && selectedOwn && MOVEMENT_SYSTEM.getValidMoves(selectedOwn).length > 0);
-    const canAttack = !!(redTurn && selectedOwn && COMBAT_SYSTEM.getValidAttacks(selectedOwn).length > 0);
+    const canMove = !animating && !!(redTurn && selectedOwn && MOVEMENT_SYSTEM.getValidMoves(selectedOwn).length > 0);
+    const canAttack = !animating && !!(redTurn && selectedOwn && COMBAT_SYSTEM.getValidAttacks(selectedOwn).length > 0);
+    const canDefuse = !animating && !!(redTurn && selectedOwn && selectedOwn.type === 'infantry' && MINE_SYSTEM.getDefusableMines(selectedOwn).length > 0);
 
     if (battle.mode === 'move' && !canMove && canAttack) battle.mode = 'both';
     if (battle.mode === 'attack' && !canAttack && canMove) battle.mode = 'both';
@@ -3935,13 +4646,14 @@ const UI_SYSTEM = {
 
     el['btn-move'].disabled = !canMove;
     el['btn-attack'].disabled = !canAttack;
+    el['btn-defuse'].disabled = !canDefuse;
     el['btn-move'].classList.toggle('active', battle.mode === 'move');
     el['btn-attack'].classList.toggle('active', battle.mode === 'attack');
-    el['btn-end-turn'].disabled = !redTurn;
+    el['btn-end-turn'].disabled = !redTurn || animating;
     const autoEndPending = typeof GAME_CONTROLLER !== 'undefined' && !!GAME_CONTROLLER.autoEndTimer;
     el['btn-end-turn'].textContent = phase === 'GAME_OVER'
       ? '戰鬥結束'
-      : (!redTurn && isBattlePhase ? 'AI 行動中…' : (autoEndPending ? '回合結束中…' : '結束回合'));
+      : (animating ? '移動中…' : (!redTurn && isBattlePhase ? 'AI 行動中…' : (autoEndPending ? '回合結束中…' : '結束回合')));
 
     const msg = GAME_STATE.ui.battleMessage;
     el['battle-msg'].textContent = msg.text || '';
@@ -3963,6 +4675,19 @@ const UI_SYSTEM = {
 const GAME_CONTROLLER = {
   autoEndTimer: null,
 
+  isAnimating() {
+    return !!(GAME_STATE.animation && GAME_STATE.phase === 'BATTLE');
+  },
+
+  cancelAnimation() {
+    const anim = GAME_STATE.animation;
+    if (anim && anim.unitId) {
+      const u = UNIT_SYSTEM.getUnitById(anim.unitId);
+      if (u) u.anim = null;
+    }
+    GAME_STATE.animation = null;
+  },
+
   clearAutoEnd() {
     if (this.autoEndTimer) {
       clearTimeout(this.autoEndTimer);
@@ -3975,6 +4700,7 @@ const GAME_CONTROLLER = {
     if (GAME_STATE.phase !== 'BATTLE') return;
     if (GAME_STATE.battle.side !== 'red') return;
     if (GAME_STATE.ai.running) return;
+    if (GAME_STATE.animation) return;
     if (GAME_STATE.battle.ap > 0) return;
     this.clearAutoEnd();
     const token = GAME_STATE.ai.token;
@@ -3983,33 +4709,87 @@ const GAME_CONTROLLER = {
       if (token !== GAME_STATE.ai.token) return;
       if (GAME_STATE.phase !== 'BATTLE') return;
       if (GAME_STATE.battle.side !== 'red' || GAME_STATE.ai.running) return;
+      if (GAME_STATE.animation) return;
       if (GAME_STATE.battle.ap > 0) return;
       this.onPlayerEndTurn();
     }, 750);
   },
 
   move(unitId, col, row) {
+    if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
+    if (GAME_STATE.animation) return { ok: false, reason: '移動動畫播放中，請稍候。' };
     const unit = UNIT_SYSTEM.getUnitById(unitId);
     if (!unit) return { ok: false, reason: '單位不存在。' };
-    const fromPos = RENDER_SYSTEM.getUnitMarkerWorldPos(unit);
-    const res = MOVEMENT_SYSTEM.performMove(unitId, col, row);
+    const res = MOVEMENT_SYSTEM.startAnimatedMove(unitId, col, row);
     if (!res.ok) return res;
-
-    unit.anim = { fromX: fromPos.x, fromY: fromPos.y, start: performance.now(), duration: 240 };
+    res.animation.onComplete = (result) => this.handleMoveAnimationComplete(result);
     if (unit.side === 'red' && GAME_STATE.battle.selectedUnitId === unit.id) {
       GAME_STATE.battle.infoUnitId = unit.id;
     }
     const def = UNIT_TYPES[unit.type];
     const sideName = unit.side === 'red' ? '紅軍' : '藍軍';
-    let text = `${sideName} ${def.name} 完成移動（剩餘 AP ${GAME_STATE.battle.ap}）。`;
-    if (unit.side === 'red' && GAME_STATE.battle.ap <= 0) text += ' AP 已用完，回合即將自動結束…';
-    UI_SYSTEM.setMessage('battle', text, 'info');
-    this.scheduleAutoEndIfNeeded();
+    UI_SYSTEM.setMessage('battle', `${sideName} ${def.name} 移動中…`, 'info');
+    UI_SYSTEM.update();
+    return res;
+  },
+
+  handleMoveAnimationComplete(result) {
+    if (!result || !result.ok) return;
+    const sideName = result.unitSide === 'red' ? '紅軍' : '藍軍';
+    const def = result.unit ? UNIT_TYPES[result.unit.type] : null;
+    const unitName = def ? def.name : '單位';
+    const triggered = result.triggeredMine;
+    if (triggered) {
+      const remaining = triggered.killed ? '並被擊毀' : `（剩餘 HP ${triggered.remainingHp}）`;
+      let text = `${sideName} ${unitName} 進入地雷格，地雷爆炸！受到 ${triggered.damage} 傷害${remaining}（剩餘 AP ${GAME_STATE.battle.ap}）。`;
+      if (result.unitSide === 'red' && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.ap <= 0) {
+        text += ' AP 已用完，回合即將自動結束…';
+      }
+      UI_SYSTEM.setMessage('battle', text, 'error');
+    } else {
+      let text = `${sideName} ${unitName} 完成移動（剩餘 AP ${GAME_STATE.battle.ap}）。`;
+      if (result.discovered && result.discovered.length) text += ' 步兵發現敵方地雷（位置已標示）。';
+      if (result.unitSide === 'red' && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.ap <= 0) {
+        text += ' AP 已用完，回合即將自動結束…';
+      }
+      UI_SYSTEM.setMessage('battle', text, result.discovered && result.discovered.length ? 'warn' : 'info');
+    }
+    if (result.unitSide === 'red' && result.unit && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.selectedUnitId === result.unit.id) {
+      GAME_STATE.battle.infoUnitId = result.unit.id;
+    }
+    if (result.victory && GAME_STATE.phase === 'GAME_OVER') {
+      UI_SYSTEM.update();
+      this.scheduleGameOver(result.victory);
+      return;
+    }
+    if (result.unitSide === 'red') {
+      this.scheduleAutoEndIfNeeded();
+      UI_SYSTEM.update();
+    } else {
+      UI_SYSTEM.update();
+      if (GAME_STATE.ai.running && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.side === 'blue') {
+        this.scheduleNextAIStep(GAME_STATE.ai.token);
+      }
+    }
+  },
+
+  defuse(unitId, mineId) {
+    if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
+    if (GAME_STATE.animation) return { ok: false, reason: '移動動畫播放中，請稍候。' };
+    const res = MINE_SYSTEM.performDefuse(unitId, mineId);
+    if (!res.ok) return res;
+    const sideName = res.unit.side === 'red' ? '紅軍' : '藍軍';
+    let text = `${sideName} 步兵拆除地雷：地雷已拆除（剩餘 AP ${GAME_STATE.battle.ap}）。`;
+    if (res.unit.side === 'red' && GAME_STATE.battle.ap <= 0) text += ' AP 已用完，回合即將自動結束…';
+    UI_SYSTEM.setMessage('battle', text, 'good');
+    if (res.unit.side === 'red') this.scheduleAutoEndIfNeeded();
     UI_SYSTEM.update();
     return res;
   },
 
   attack(attackerId, targetId) {
+    if (GAME_STATE.phase !== 'BATTLE') return { ok: false, reason: '目前不在戰鬥階段。' };
+    if (GAME_STATE.animation) return { ok: false, reason: '移動動畫播放中，請稍候。' };
     const attacker = UNIT_SYSTEM.getUnitById(attackerId);
     const target = UNIT_SYSTEM.getUnitById(targetId);
     if (!attacker || !target) return { ok: false, reason: '目標不存在。' };
@@ -4075,6 +4855,7 @@ const GAME_CONTROLLER = {
   onPlayerEndTurn() {
     if (GAME_STATE.phase !== 'BATTLE') return;
     if (GAME_STATE.battle.side !== 'red' || GAME_STATE.ai.running) return;
+    if (GAME_STATE.animation) return;
     this.clearAutoEnd();
     TURN_SYSTEM.endTurn(); // → 藍軍回合
     this.startAITurn();
@@ -4090,22 +4871,10 @@ const GAME_CONTROLLER = {
     setTimeout(() => this.aiStep(token), 500);
   },
 
-  aiStep(token) {
+  scheduleNextAIStep(token) {
     if (token !== GAME_STATE.ai.token) return;
     if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
-    if (GAME_STATE.battle.ap <= 0) { this.finishAITurn(token); return; }
-
-    const action = AI_SYSTEM.chooseAction('blue');
-    if (!action) { this.finishAITurn(token); return; }
-
-    let res = { ok: false, reason: '未知行動' };
-    if (action.type === 'attack') res = this.attack(action.attackerId, action.targetId);
-    else if (action.type === 'move') res = this.move(action.unitId, action.col, action.row);
-
-    if (token !== GAME_STATE.ai.token) return; // victory or reset invalidated this turn
-    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
-    if (!res.ok) { this.finishAITurn(token); return; }
-
+    if (GAME_STATE.animation) return;
     if (GAME_STATE.battle.ap <= 0) {
       setTimeout(() => {
         if (token === GAME_STATE.ai.token) this.finishAITurn(token);
@@ -4115,9 +4884,32 @@ const GAME_CONTROLLER = {
     }
   },
 
+  aiStep(token) {
+    if (token !== GAME_STATE.ai.token) return;
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
+    if (GAME_STATE.animation) return;
+    if (GAME_STATE.battle.ap <= 0) { this.finishAITurn(token); return; }
+
+    const action = AI_SYSTEM.chooseAction('blue');
+    if (!action) { this.finishAITurn(token); return; }
+
+    let res = { ok: false, reason: '未知行動' };
+    if (action.type === 'attack') res = this.attack(action.attackerId, action.targetId);
+    else if (action.type === 'move') res = this.move(action.unitId, action.col, action.row);
+    else if (action.type === 'defuse') res = this.defuse(action.unitId, action.mineId);
+
+    if (token !== GAME_STATE.ai.token) return; // victory or reset invalidated this turn
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
+    if (!res.ok) { this.finishAITurn(token); return; }
+    if (action.type === 'move' && GAME_STATE.animation) return; // 動畫完成後由 handleMoveAnimationComplete 繼續
+
+    this.scheduleNextAIStep(token);
+  },
+
   finishAITurn(token) {
     if (token !== GAME_STATE.ai.token) return;
     if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
+    if (GAME_STATE.animation) return;
     GAME_STATE.ai.running = false;
     TURN_SYSTEM.endTurn(); // → 紅軍新回合
     UI_SYSTEM.setMessage('battle', `第 ${GAME_STATE.battle.turn} 回合：輪到紅軍行動（${GAME_STATE.battle.ap} AP）。`, 'info');
@@ -4126,6 +4918,7 @@ const GAME_CONTROLLER = {
 
   handleTap(sx, sy) {
     if (GAME_STATE.phase === 'GAME_OVER') return;
+    if (GAME_STATE.animation) return;
     const world = RENDER_SYSTEM.screenToWorld(sx, sy);
     const tile = HEX_GRID.worldToTile(world.x, world.y);
     if (!tile) return;
@@ -4138,6 +4931,7 @@ const GAME_CONTROLLER = {
 
   handleDeploymentTap(col, row, wx, wy) {
     const clicked = RENDER_SYSTEM.pickUnitAtTileWorld(col, row, wx, wy);
+    const mineAt = (typeof MINE_SYSTEM !== 'undefined') ? MINE_SYSTEM.getMineAt(col, row) : null;
     if (GAME_STATE.deploySelectedPid != null) {
       const pending = DEPLOYMENT_SYSTEM.getPendingItem(GAME_STATE.deploySelectedPid);
       if (!pending) {
@@ -4145,13 +4939,16 @@ const GAME_CONTROLLER = {
         UI_SYSTEM.update();
         return;
       }
+      const def = DEPLOYMENT_SYSTEM.getItemDef(pending.type);
       if (DEPLOYMENT_SYSTEM.canDeployAt('red', pending.type, col, row)) {
         const res = DEPLOYMENT_SYSTEM.placePending(GAME_STATE.deploySelectedPid, col, row);
         if (res.ok) {
-          UI_SYSTEM.setMessage('deploy', `已部署 ${UNIT_TYPES[pending.type].name}。`, 'good');
+          UI_SYSTEM.setMessage('deploy', `已部署 ${def.name}。`, 'good');
         } else {
           UI_SYSTEM.setMessage('deploy', res.reason, 'error');
         }
+      } else if (pending.type === 'mine') {
+        UI_SYSTEM.setMessage('deploy', '此格無法部署地雷：需位於己方部署區的平原或橋樑，且不可與地面單位或地雷重疊。', 'error');
       } else {
         UI_SYSTEM.setMessage('deploy', '此格無法部署：需位於最下方部署區、符合地形限制，且同層未被佔用。', 'error');
       }
@@ -4159,14 +4956,18 @@ const GAME_CONTROLLER = {
       const name = UNIT_TYPES[clicked.type].name;
       const res = DEPLOYMENT_SYSTEM.undeployUnit(clicked.id);
       if (res.ok) UI_SYSTEM.setMessage('deploy', `已將 ${name} 移回待部署，請重新選擇位置。`, 'info');
+    } else if (mineAt && mineAt.side === 'red') {
+      const res = DEPLOYMENT_SYSTEM.undeployMine(mineAt.id);
+      if (res.ok) UI_SYSTEM.setMessage('deploy', `已將 ${MINE_CONFIG.name} 移回待部署，請重新選擇位置。`, 'info');
     } else {
-      UI_SYSTEM.setMessage('deploy', '請先在下方清單選擇要部署的部隊，再點擊綠色高亮格。', 'info');
+      UI_SYSTEM.setMessage('deploy', '請先在下方清單選擇要部署的部隊或地雷，再點擊綠色高亮格。', 'info');
     }
     UI_SYSTEM.update();
   },
 
   handleBattleTap(col, row, wx, wy) {
     const battle = GAME_STATE.battle;
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.animation) return;
     if (battle.side !== 'red' || GAME_STATE.ai.running) return;
     const clicked = RENDER_SYSTEM.pickUnitAtTileWorld(col, row, wx, wy);
     const unitsAt = UNIT_SYSTEM.getUnitsAt(col, row);
