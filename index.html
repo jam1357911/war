@@ -163,6 +163,14 @@
   .stats-mini span{ display:block; font-size:10px; color:#8ea2b3; }
   .stats-mini b{ display:block; font-size:14px; color:#edf5fb; margin-top:1px; }
   .card-desc{ font-size:11.5px; line-height:1.55; color:#9fb3c4; flex:1; }
+  .counter-note{
+    margin:0; padding:6px 8px; border-radius:8px; border:1px solid #31485e; background:#172431;
+    font-size:11.5px; line-height:1.5; font-weight:700; color:#ffd98a;
+  }
+  .counter-data{
+    margin-top:2px; padding:6px 8px; border-radius:8px; border:1px solid #2d4256; background:#0c151d;
+    font-size:11.5px; line-height:1.5; font-weight:700; color:#ffd98a;
+  }
   .qty-row{ display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:2px; }
   .qty-btn{
     width:40px; height:40px; flex:0 0 auto; border-radius:9px; border:1px solid var(--border);
@@ -751,18 +759,20 @@ const MINE_CONFIG = {
   desc: '開戰前購買及部署。只可放置於己方部署區的平原或橋樑，每格最多 1 個，不可與地面單位重疊。地雷可部署範圍比正常部署區大一倍（2 倍深度）。每方每場最多 2 個。踩中敵方地雷的地面單位受到 150 傷害並立即停止移動；戰機不受影響。己方步兵可在 2 格內發現敵方地雷，並在相鄰時拆除（消耗 1 AP 及該步兵本回合唯一一次行動）。'
 };
 
-// 兵種克制系統（集中配置）：counters[attacker] = 被該兵種克制的目標兵種
+// 兵種克制系統（集中配置）：四大戰鬥兵種互相克制
+// counters[attacker] = 被該兵種克制的目標兵種
+// 循環：坦克 → 防空車 → 戰機 → 大炮 → 坦克
+// 步兵完全排除於克制系統之外（任何涉及步兵的攻擊克制倍率固定 1.0x）
 const COUNTER_CONFIG = {
   counters: {
-    infantry: 'antiAir',
-    tank: 'infantry',
-    artillery: 'tank',
+    tank: 'antiAir',
+    antiAir: 'aircraft',
     aircraft: 'artillery',
-    antiAir: 'aircraft'
+    artillery: 'tank'
   },
   multipliers: {
     advantage: 2.0,   // 攻擊被自己克制的兵種
-    normal: 1.0,      // 普通攻擊
+    normal: 1.0,      // 普通攻擊（包括步兵所有攻防）
     disadvantage: 0.5 // 攻擊克制自己的兵種
   }
 };
@@ -1912,10 +1922,20 @@ const COMBAT_SYSTEM = {
     const atk = this.getAttackForTarget(attacker.type, target ? target.layer : 'ground');
     return atk == null ? 0 : atk;
   },
+  // 回傳某兵種在克制矩陣中的關係（步兵不參與，回傳 participates:false）
+  getCounterRelations(unitOrType) {
+    const type = this._typeOf(unitOrType);
+    if (!type || type === 'infantry') return { participates: false, beats: null, beatenBy: null };
+    const beats = COUNTER_CONFIG.counters[type] || null;
+    const beatenBy = UNIT_ORDER.find(t => COUNTER_CONFIG.counters[t] === type) || null;
+    return { participates: !!(beats || beatenBy), beats, beatenBy };
+  },
   // 兵種克制：回傳 'advantage' | 'normal' | 'disadvantage'
   getMatchupKind(attackerOrType, defenderOrType) {
     const atk = this._typeOf(attackerOrType);
     const def = this._typeOf(defenderOrType);
+    // 步兵完全排除於克制系統之外：步兵攻擊任何兵種或任何兵種攻擊步兵，固定普通 ×1.0
+    if (atk === 'infantry' || def === 'infantry') return 'normal';
     const counters = COUNTER_CONFIG.counters;
     if (counters[atk] === def) return 'advantage';
     if (counters[def] === atk) return 'disadvantage';
@@ -3868,6 +3888,16 @@ const UI_SYSTEM = {
     this.update();
   },
 
+  getCounterRelationText(type) {
+    const adv = COUNTER_CONFIG.multipliers.advantage.toFixed(1);
+    const dis = COUNTER_CONFIG.multipliers.disadvantage.toFixed(1);
+    const normal = COUNTER_CONFIG.multipliers.normal.toFixed(1);
+    if (type === 'infantry') return `戰術支援，無克制關係（克制倍率固定 ×${normal}）`;
+    const rel = COMBAT_SYSTEM.getCounterRelations(type);
+    if (!rel.participates) return `無克制關係（克制倍率固定 ×${normal}）`;
+    return `克制 ${UNIT_TYPES[rel.beats].name}（×${adv}）・被 ${UNIT_TYPES[rel.beatenBy].name} 克制（×${dis}）`;
+  },
+
   buildPurchaseCards() {
     const unitCards = UNIT_ORDER.map(type => {
       const def = UNIT_TYPES[type];
@@ -3887,6 +3917,7 @@ const UI_SYSTEM = {
           <div><span>對地射程</span><b>${def.range != null ? def.range : '—'}</b></div>
           <div><span>對空射程</span><b>${canAir ? def.airRange : '—'}</b></div>
         </div>
+        <p class="counter-note">${this.getCounterRelationText(type)}</p>
         <p class="card-desc">${def.desc}</p>
         <div class="qty-row">
           <button type="button" class="qty-btn" data-remove="${type}" aria-label="移除${def.name}">−</button>
@@ -3958,12 +3989,14 @@ const UI_SYSTEM = {
 
     const counterRows = UNIT_ORDER.map(type => {
       const d = UNIT_TYPES[type];
-      const beats = COUNTER_CONFIG.counters[type];
-      const beatenBy = UNIT_ORDER.find(t => COUNTER_CONFIG.counters[t] === type);
+      const rel = COMBAT_SYSTEM.getCounterRelations(type);
+      if (!rel.participates) {
+        return `<tr><td class="left"><b>${d.name}</b></td><td colspan="2">戰術支援，無克制關係（所有攻擊／被攻擊克制倍率固定 ×${COUNTER_CONFIG.multipliers.normal.toFixed(1)}）</td></tr>`;
+      }
       return `<tr>
         <td class="left"><b>${d.name}</b></td>
-        <td>${UNIT_TYPES[beats].name}（×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}）</td>
-        <td>${UNIT_TYPES[beatenBy].name}（×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}）</td>
+        <td>${UNIT_TYPES[rel.beats].name}（×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}）</td>
+        <td>${UNIT_TYPES[rel.beatenBy].name}（×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}）</td>
       </tr>`;
     }).join('');
 
@@ -4007,7 +4040,9 @@ const UI_SYSTEM = {
         <li><b>森林阻擋火力（所有地面單位對地攻擊）：</b>步兵、坦克、大炮等地面單位對地攻擊時，只可攻擊射程內、且攻擊者與目標之間的<b>中間格</b>沒有森林的敵人。目標本身位於森林、或攻擊者本身位於森林，都不會直接被判定為阻擋（只檢查中間格）；即使步兵位於森林，只要前方中間格有另一格森林，該森林仍會阻擋火力。被森林阻擋的攻擊不合法、不扣 AP、不造成傷害，訊息顯示「森林阻擋火力」。對空攻擊及戰機（空中層）的攻擊不受森林阻擋。</li>
       </ul>
       <h3>兵種克制系統</h3>
-      <p>攻擊被自己克制的兵種：<b>×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}（克制優勢）</b>；攻擊克制自己的兵種：<b>×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}（克制劣勢）</b>；其他：×${COUNTER_CONFIG.multipliers.normal.toFixed(1)}（普通）。克制倍率已整合至傷害計算（基礎攻擊 × 兵種克制 × 地形防禦），只套用一次，不會重複疊加。被火力阻擋、超出射程或其他不合法攻擊，不會因克制關係而變成合法。</p>
+      <p><b>四大戰鬥兵種互相克制：坦克 → 防空車 → 戰機 → 大炮 → 坦克。</b>坦克克制防空車、防空車克制戰機、戰機克制大炮、大炮克制坦克。</p>
+      <p><b>步兵完全排除於克制系統之外：</b>步兵為戰術支援兵種，無克制關係；步兵攻擊任何兵種，或任何兵種攻擊步兵，克制倍率固定 <b>×${COUNTER_CONFIG.multipliers.normal.toFixed(1)}</b>。</p>
+      <p>攻擊被自己克制的兵種：<b>×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}（克制優勢）</b>；攻擊克制自己的兵種：<b>×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}（克制劣勢）</b>；其他（包括步兵所有攻防）：×${COUNTER_CONFIG.multipliers.normal.toFixed(1)}（普通）。克制倍率已整合至傷害計算（基礎攻擊 × 兵種克制 × 地形防禦），只套用一次，不會重複疊加。被火力阻擋、超出射程或其他不合法攻擊，不會因克制關係而變成合法。</p>
       <div class="table-wrap"><table>
         <thead><tr><th class="left">兵種</th><th>克制（×${COUNTER_CONFIG.multipliers.advantage.toFixed(1)}）</th><th>被克制（×${COUNTER_CONFIG.multipliers.disadvantage.toFixed(1)}）</th></tr></thead>
         <tbody>${counterRows}</tbody>
@@ -4470,21 +4505,29 @@ const UI_SYSTEM = {
       return;
     }
     const def = UNIT_TYPES[unit.type];
-    const beatsType = COUNTER_CONFIG.counters[unit.type];
-    const beatenByType = UNIT_ORDER.find(t => COUNTER_CONFIG.counters[t] === unit.type);
+    const rel = COMBAT_SYSTEM.getCounterRelations(unit.type);
     const adv = COUNTER_CONFIG.multipliers.advantage.toFixed(1);
     const dis = COUNTER_CONFIG.multipliers.disadvantage.toFixed(1);
+    const normal = COUNTER_CONFIG.multipliers.normal.toFixed(1);
     const sideText = unit.side === 'red' ? '紅軍' : '藍軍';
     this.el['counter-popup-title'].textContent = `${def.name}（${sideText}）・克制提示`;
-    this.el['counter-popup-body'].innerHTML = `
-      <div class="counter-line adv">
-        <span class="counter-label">克制（×${adv}）：</span>
-        ${beatsType ? `<span class="counter-chip">${UNIT_TYPES[beatsType].name} ×${adv}</span>` : '<span class="counter-chip">無</span>'}
-      </div>
-      <div class="counter-line dis">
-        <span class="counter-label">被克制（×${dis}）：</span>
-        ${beatenByType ? `<span class="counter-chip">${UNIT_TYPES[beatenByType].name} ×${dis}</span>` : '<span class="counter-chip">無</span>'}
-      </div>`;
+    if (!rel.participates) {
+      this.el['counter-popup-body'].innerHTML = `
+        <div class="counter-line none">
+          <span class="counter-label">兵種定位：</span>
+          <span class="counter-chip">戰術支援，無克制關係（×${normal}）</span>
+        </div>`;
+    } else {
+      this.el['counter-popup-body'].innerHTML = `
+        <div class="counter-line adv">
+          <span class="counter-label">克制（×${adv}）：</span>
+          <span class="counter-chip">${UNIT_TYPES[rel.beats].name} ×${adv}</span>
+        </div>
+        <div class="counter-line dis">
+          <span class="counter-label">被克制（×${dis}）：</span>
+          <span class="counter-chip">${UNIT_TYPES[rel.beatenBy].name} ×${dis}</span>
+        </div>`;
+    }
     popup.classList.remove('hidden');
   },
 
@@ -4660,6 +4703,7 @@ const UI_SYSTEM = {
             <div><span>對空射程</span><b>${airRange}</b></div>
           </div>
           <div class="unit-meta">層級：${infoUnit.layer === 'air' ? '空中' : '地面'}・移動半徑 ${def.move}・可攻擊目標：${targetText}${def.forestBlocksGroundAttack ? '・對地攻擊會被中間森林格阻擋（對空不受影響）' : ''}${statusText ? ' ・ ' + statusText : ''}${defenseLine ? '<br>' + defenseLine : ''}</div>
+          <div class="counter-data">克制關係：${this.getCounterRelationText(infoUnit.type)}</div>
           ${previewHtml}
         </div>
       `;
