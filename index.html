@@ -556,7 +556,7 @@
           <button type="button" id="btn-end-turn" class="btn primary">結束回合</button>
         </div>
         <p id="battle-msg" class="msg info" aria-live="polite"></p>
-        <p class="hint">選擇單位後：綠色格＝移動半徑；淡紅色範圍＝對地攻擊半徑；淡橙色虛線範圍＝對空攻擊半徑（射程依目標類型而定）；紅色標記＝可攻擊目標。每個單位每回合只可做一次動作（移動或攻擊）。所有地面單位對地攻擊時，若路線中間有森林格，會顯示斜線陰影區域並無法攻擊（對空攻擊及戰機不受影響）。左上角「重新開始」可隨時重開新一局。</p>
+        <p class="hint">選擇單位後：綠色格＝移動半徑；淡紅色範圍＝對地攻擊半徑；淡橙色虛線範圍＝對空攻擊半徑（射程依目標類型而定）；紅色標記＝可攻擊目標。每個單位每回合最多移動 1 次及攻擊 1 次，可先移動後攻擊；攻擊後不可移動。所有地面單位對地攻擊時，若路線中間有森林格，會顯示斜線陰影區域並無法攻擊（對空攻擊及戰機不受影響）。左上角「重新開始」可隨時重開新一局。</p>
         <details id="panel-legend" class="legend">
           <summary>地形圖例與顏色提示</summary>
           <div id="legend-grid" class="legend-grid"></div>
@@ -565,7 +565,7 @@
             綠色格＝移動半徑（可到達格）；淡紅色＝對地攻擊半徑（紅實線）；淡橙色／橙虛線＝對空攻擊半徑；紅色標記＝可攻擊目標；黃色邊框＝已選擇單位；灰色斜線陰影＝地面單位對地火力被中間森林阻擋的區域（對空攻擊及戰機不受影響）。<br>
             每格只可容納 1 個單位（地面與空中不可同格）。所有兵種均可攻擊敵方戰機，對空攻擊不受地形減傷影響。<br>
             攻擊路線上有其他敵軍時，只能攻擊路線上的第一個敵人，後方敵人會被阻擋（己方單位不阻擋）。<br>
-            每個回合每個單位只可做一次動作（移動或攻擊或拆雷）；行動點（AP）用完後會自動結束回合。<br>
+            每個單位每回合最多移動 1 次及攻擊 1 次，可先移動後攻擊；攻擊後不可移動；拆雷仍是步兵該回合唯一動作。每方每回合有一次突擊獎勵：單位由攻擊範圍外移動後首次取得合法攻擊目標，可免費攻擊 1 次。AP 用完後自動結束回合（若有未用突擊獎勵則等待攻擊或手動結束）。<br>
             地雷圖示：金色＝己方地雷（永遠可見）；紅色＝已發現的敵方地雷；未發現的敵方地雷不會顯示，亦不影響移動範圍／路線。
           </div>
         </details>
@@ -698,9 +698,9 @@ const UNIT_TYPES = {
     airAttack: 15, airRange: 2,
     move: 3,
     layer: 'ground', targets: ['ground', 'air'],
-    maxAttacks: 1, canAttackAfterMove: false,
+    maxAttacks: 1, canAttackAfterMove: true,
     forestBlocksGroundAttack: true, // 所有地面單位對地攻擊：中間森林格阻擋火力（對空不受影響）
-    desc: '可進入森林並利用森林減傷。對地攻擊 20（射程 2）；對空攻擊 15（射程 2）。每回合只可做一次動作（移動或攻擊）。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
+    desc: '可進入森林並利用森林減傷。對地攻擊 20（射程 2）；對空攻擊 15（射程 2）。每回合最多移動 1 次及攻擊 1 次，可先移動後攻擊；攻擊後不可移動。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
   },
   tank: {
     name: '坦克', en: 'Tank', short: '坦',
@@ -709,9 +709,9 @@ const UNIT_TYPES = {
     airAttack: 20, airRange: 3,
     move: 4,
     layer: 'ground', targets: ['ground', 'air'],
-    maxAttacks: 1, canAttackAfterMove: false,
+    maxAttacks: 1, canAttackAfterMove: true,
     forestBlocksGroundAttack: true, // 所有地面單位對地攻擊：中間森林格阻擋火力（對空不受影響）
-    desc: '高 HP、強大對地攻擊。不能進入森林。對地攻擊 100（射程 3）；對空攻擊 20（射程 3）。每回合只可做一次動作（移動或攻擊）。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
+    desc: '高 HP、強大對地攻擊。不能進入森林。對地攻擊 100（射程 3）；對空攻擊 20（射程 3）。每回合最多移動 1 次及攻擊 1 次，可先移動後攻擊；攻擊後不可移動。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
   },
   artillery: {
     name: '大炮', en: 'Artillery', short: '炮',
@@ -720,9 +720,9 @@ const UNIT_TYPES = {
     airAttack: 15, airRange: 3,
     move: 1,
     layer: 'ground', targets: ['ground', 'air'],
-    maxAttacks: 1, canAttackAfterMove: false,
+    maxAttacks: 1, canAttackAfterMove: true,
     forestBlocksGroundAttack: true, // 大炮對地攻擊需要 Line of Sight：中間有森林格則阻擋
-    desc: '遠距離對地攻擊 90（射程 6）；對空攻擊 15（射程 3）。每回合只可做一次動作（移動或攻擊）。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
+    desc: '遠距離對地攻擊 90（射程 6）；對空攻擊 15（射程 3）。每回合最多移動 1 次及攻擊 1 次，可先移動後攻擊；攻擊後不可移動。對地攻擊路線若被中間森林格阻擋會無法攻擊；對空攻擊不受森林影響。'
   },
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
@@ -731,8 +731,8 @@ const UNIT_TYPES = {
     airAttack: 60, airRange: 4,
     move: 8,
     layer: 'air', targets: ['ground', 'air'],
-    maxAttacks: 1, canAttackAfterMove: false,
-    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 4）；對空攻擊 60（射程 4）。每回合只可做一次動作（移動或攻擊）。'
+    maxAttacks: 1, canAttackAfterMove: true,
+    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 4）；對空攻擊 60（射程 4）。每回合最多移動 1 次及攻擊 1 次，可先移動後攻擊；攻擊後不可移動。'
   },
   antiAir: {
     name: '防空車', en: 'Anti-Air', short: '防',
@@ -741,8 +741,8 @@ const UNIT_TYPES = {
     airAttack: 70, airRange: 4,
     move: 3,
     layer: 'ground', targets: ['air'],
-    maxAttacks: 1, canAttackAfterMove: false,
-    desc: '專門對空：對空攻擊 70（射程 4），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。每回合只可做一次動作（移動或攻擊）。'
+    maxAttacks: 1, canAttackAfterMove: true,
+    desc: '專門對空：對空攻擊 70（射程 4），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。每回合最多移動 1 次及攻擊 1 次，可先移動後攻擊；攻擊後不可移動。'
   }
 };
 
@@ -916,7 +916,8 @@ const GAME_STATE = {
     ap: CONFIG.AP_PER_TURN,
     selectedUnitId: null,
     infoUnitId: null,
-    mode: 'both' // both | move | attack
+    mode: 'both', // both | move | attack
+    assaultBonusUsed: { red: false, blue: false } // 每方每回合一次突擊獎勵
   },
 
   ai: { running: false, token: 0 },
@@ -1264,8 +1265,9 @@ const UNIT_SYSTEM = {
       maxHp,
       movedThisTurn: false,
       attacksThisTurn: 0,
-      actedThisTurn: false, // 每個回合每個單位只可做一次動作（移動或攻擊）
+      actedThisTurn: false, // 本回合是否已做過任何動作（僅供狀態顯示；實際限制由 moved/attacks/defused 各自處理）
       defusedThisTurn: false,
+      assaultBonusThisTurn: false, // 本回合主動接近敵人取得的免費攻擊獎勵
       anim: null,
       aiOldPos: null,
       aiTurnStart: null
@@ -1307,6 +1309,7 @@ const UNIT_SYSTEM = {
         u.attacksThisTurn = 0;
         u.actedThisTurn = false;
         u.defusedThisTurn = false;
+        u.assaultBonusThisTurn = false;
       }
     }
   },
@@ -1727,9 +1730,10 @@ const MOVEMENT_SYSTEM = {
     if (!GAME_STATE.units.includes(unit)) return { ok: false, reason: '單位不存在。' };
     if (GAME_STATE.animation) return { ok: false, reason: '移動動畫播放中，請稍候。' };
     if (GAME_STATE.battle.side !== unit.side) return { ok: false, reason: '尚未輪到該陣營行動。' };
-    if (unit.actedThisTurn || unit.movedThisTurn || unit.attacksThisTurn > 0 || unit.defusedThisTurn) {
-      return { ok: false, reason: '此單位本回合已行動（每個單位每回合只可做一次動作）。' };
-    }
+    // 新規則：每單位每回合最多移動 1 次；攻擊後不可移動；拆雷後不可再移動
+    if (unit.movedThisTurn) return { ok: false, reason: '此單位本回合已移動（每回合最多移動 1 次）。' };
+    if (unit.attacksThisTurn > 0) return { ok: false, reason: '此單位本回合已攻擊，不能再移動。' };
+    if (unit.defusedThisTurn) return { ok: false, reason: '此單位本回合已拆雷，不能再移動。' };
     if (GAME_STATE.battle.ap < 1) return { ok: false, reason: 'AP 不足，請結束回合。' };
     return { ok: true };
   },
@@ -1777,6 +1781,7 @@ const MOVEMENT_SYSTEM = {
     if (!check.ok) return { ok: false, reason: check.reason };
     const path = this.findPath(unit, col, row);
     if (!path) return { ok: false, reason: '無法移動到該格（地形、距離或佔用限制）。' };
+    const preAttackTargetIds = ASSAULT_SYSTEM.getAttackTargetIdsForAssault(unit);
 
     unit.movedThisTurn = true;
     unit.actedThisTurn = true;
@@ -1802,9 +1807,13 @@ const MOVEMENT_SYSTEM = {
       }
       if (unit.hp <= 0 || !GAME_STATE.units.includes(unit)) break;
     }
+    let assaultBonusGranted = false;
+    if (GAME_STATE.phase === 'BATTLE' && unit.hp > 0 && GAME_STATE.units.includes(unit) && !victory) {
+      assaultBonusGranted = ASSAULT_SYSTEM.tryGrantAssaultBonus(unit, preAttackTargetIds);
+    }
     return {
       ok: true, unit, apLeft: GAME_STATE.battle.ap, path,
-      stepsMoved, triggeredMine, stoppedAtMine, discovered, victory
+      stepsMoved, triggeredMine, stoppedAtMine, discovered, victory, assaultBonusGranted
     };
   },
   _now() {
@@ -1819,6 +1828,7 @@ const MOVEMENT_SYSTEM = {
     if (!check.ok) return { ok: false, reason: check.reason };
     const path = this.findPath(unit, col, row);
     if (!path) return { ok: false, reason: '無法移動到該格（地形、距離或佔用限制）。' };
+    const preAttackTargetIds = ASSAULT_SYSTEM.getAttackTargetIdsForAssault(unit);
 
     unit.movedThisTurn = true;
     unit.actedThisTurn = true;
@@ -1835,6 +1845,7 @@ const MOVEMENT_SYSTEM = {
       stepStartedAt: now, stepDuration: stepMs,
       fromX: from.x, fromY: from.y, toX: to.x, toY: to.y,
       triggeredMine: null, discovered: [], stoppedAtMine: false,
+      preAttackTargetIds, assaultBonusGranted: false,
       onComplete: null
     };
     GAME_STATE.animation = anim;
@@ -1848,10 +1859,14 @@ const MOVEMENT_SYSTEM = {
       finalCol: unit ? unit.col : null, finalRow: unit ? unit.row : null,
       triggeredMine: anim.triggeredMine, stoppedAtMine: anim.stoppedAtMine,
       discovered: anim.discovered,
-      victory: anim.triggeredMine ? anim.triggeredMine.victory : null
+      victory: anim.triggeredMine ? anim.triggeredMine.victory : null,
+      assaultBonusGranted: false
     };
     if (unit) unit.anim = null;
     if (GAME_STATE.animation === anim) GAME_STATE.animation = null;
+    if (GAME_STATE.phase === 'BATTLE' && unit && unit.hp > 0 && GAME_STATE.units.includes(unit) && !result.victory) {
+      result.assaultBonusGranted = ASSAULT_SYSTEM.tryGrantAssaultBonus(unit, anim.preAttackTargetIds || []);
+    }
     if (typeof anim.onComplete === 'function') anim.onComplete(result);
     return result;
   },
@@ -1980,6 +1995,23 @@ const COMBAT_SYSTEM = {
       damage
     };
   },
+  // 只按位置／射程／森林／敵軍阻擋判定可攻擊目標（不理 AP、回合、行動狀態；供突擊獎勵判斷新合法目標）
+  getGeometricAttackTargets(attacker) {
+    if (!attacker || attacker.hp <= 0) return [];
+    const def = UNIT_TYPES[attacker.type];
+    if (!def) return [];
+    const targets = [];
+    for (const target of GAME_STATE.units) {
+      if (target.hp <= 0 || target.side === attacker.side) continue;
+      if (!def.targets.includes(target.layer)) continue;
+      const range = this.getRangeForTarget(attacker.type, target.layer);
+      if (range == null || HEX_GRID.distance(attacker, target) > range) continue;
+      if (this.isForestBlockingGroundLine(attacker, target.layer, attacker.col, attacker.row, target.col, target.row)) continue;
+      if (this.getBlockingEnemy(attacker, target)) continue;
+      targets.push(target);
+    }
+    return targets;
+  },
   getAttackReason(attacker, target) {
     if (!attacker || !target) return '目標不存在。';
     if (attacker.hp <= 0 || target.hp <= 0) return '單位已不存在。';
@@ -1992,14 +2024,14 @@ const COMBAT_SYSTEM = {
       if (attacker.type === 'antiAir') return '防空車只能攻擊戰機，不能攻擊地面單位。';
       return `${def.name}無法攻擊該目標。`;
     }
-    // 每個回合每個單位只可做一次動作（移動或攻擊）
-    if (attacker.actedThisTurn || attacker.movedThisTurn || attacker.attacksThisTurn > 0) {
-      return '此單位本回合已行動（每個單位每回合只可做一次動作）。';
-    }
-    if (GAME_STATE.battle.ap < 1) return 'AP 不足，請結束回合。';
+    // 新規則：每單位每回合最多攻擊 1 次、最多移動 1 次；可先移動後攻擊，攻擊後不可移動
+    if (attacker.defusedThisTurn) return '此單位本回合已拆雷，不能再攻擊。';
     if (attacker.attacksThisTurn >= def.maxAttacks) {
-      return '此單位本回合已行動（每個單位每回合只可做一次動作）。';
+      return '此單位本回合已攻擊，不能再攻擊。';
     }
+    if (attacker.movedThisTurn && !def.canAttackAfterMove) return `${def.name}移動後不能攻擊。`;
+    const apCost = attacker.assaultBonusThisTurn ? 0 : 1; // 突擊獎勵免費攻擊
+    if (GAME_STATE.battle.ap < apCost) return 'AP 不足，請結束回合。';
     const range = this.getRangeForTarget(attacker.type, target.layer);
     if (range == null) return `${def.name}無法攻擊該目標。`;
     if (HEX_GRID.distance(attacker, target) > range) return '目標不在射程內。';
@@ -2075,11 +2107,14 @@ const COMBAT_SYSTEM = {
     const reason = this.getAttackReason(attacker, target);
     if (reason) return { ok: false, reason };
 
+    const usedAssaultBonus = !!attacker.assaultBonusThisTurn;
+    const apCost = usedAssaultBonus ? 0 : 1;
     const damage = this.calcDamage(attacker, target);
     target.hp = Math.max(0, target.hp - damage);
     attacker.attacksThisTurn += 1;
     attacker.actedThisTurn = true;
-    GAME_STATE.battle.ap -= 1; // 對地或對空攻擊每次均消耗 1 AP
+    if (usedAssaultBonus) attacker.assaultBonusThisTurn = false;
+    GAME_STATE.battle.ap -= apCost; // 普通攻擊消耗 1 AP；突擊獎勵免費攻擊消耗 0 AP
 
     const killed = target.hp <= 0;
     const targetRemainingHp = target.hp;
@@ -2097,8 +2132,58 @@ const COMBAT_SYSTEM = {
       killed,
       targetRemainingHp,
       attackerApLeft: GAME_STATE.battle.ap,
+      apCost,
+      usedAssaultBonus,
       victory
     };
+  }
+};
+
+/* =========================================================================
+   ASSAULT_SYSTEM —— 突擊獎勵：每方每回合一次，主動接近敵人後取得免費攻擊
+   ========================================================================= */
+const ASSAULT_SYSTEM = {
+  ensureState() {
+    if (!GAME_STATE.battle) GAME_STATE.battle = {};
+    if (!GAME_STATE.battle.assaultBonusUsed || typeof GAME_STATE.battle.assaultBonusUsed !== 'object') {
+      GAME_STATE.battle.assaultBonusUsed = { red: false, blue: false };
+    }
+    const used = GAME_STATE.battle.assaultBonusUsed;
+    if (typeof used.red !== 'boolean') used.red = false;
+    if (typeof used.blue !== 'boolean') used.blue = false;
+    return used;
+  },
+  getAttackTargetIdsForAssault(unit) {
+    return COMBAT_SYSTEM.getGeometricAttackTargets(unit).map(t => t.id);
+  },
+  // preTargetIds：移動前該單位的合法攻擊目標 ID 清單；移動後首次取得新合法目標才觸發
+  tryGrantAssaultBonus(unit, preTargetIds) {
+    if (!unit || unit.hp <= 0 || !GAME_STATE.units.includes(unit)) return false;
+    if (GAME_STATE.phase !== 'BATTLE') return false;
+    if (unit.attacksThisTurn > 0 || unit.defusedThisTurn || unit.assaultBonusThisTurn) return false;
+    const used = this.ensureState();
+    if (used[unit.side]) return false;
+    const pre = new Set(preTargetIds || []);
+    const post = this.getAttackTargetIdsForAssault(unit);
+    if (!post.some(id => !pre.has(id))) return false;
+    used[unit.side] = true;
+    unit.assaultBonusThisTurn = true;
+    return true;
+  },
+  // 清除已失效（再無合法目標）的突擊獎勵，避免自動結束回合被卡住
+  pruneStaleBonuses(side) {
+    for (const u of GAME_STATE.units) {
+      if (!u || u.hp <= 0 || !u.assaultBonusThisTurn) continue;
+      if (side && u.side !== side) continue;
+      if (this.getAttackTargetIdsForAssault(u).length === 0) u.assaultBonusThisTurn = false;
+    }
+  },
+  hasPendingBonus(side) {
+    this.pruneStaleBonuses(side);
+    return GAME_STATE.units.some(u => u && u.hp > 0 && u.side === side && u.assaultBonusThisTurn === true);
+  },
+  getAttackApCost(attacker) {
+    return attacker && attacker.assaultBonusThisTurn ? 0 : 1;
   }
 };
 
@@ -2212,9 +2297,9 @@ const MINE_SYSTEM = {
     if (mine.side === unit.side) return { ok: false, reason: '不能拆除己方地雷。' };
     if (unit.type !== 'infantry') return { ok: false, reason: '只有步兵可以安全拆除地雷。' };
     if (GAME_STATE.battle.side !== unit.side) return { ok: false, reason: '尚未輪到該陣營行動。' };
-    if (unit.actedThisTurn || unit.movedThisTurn || unit.attacksThisTurn > 0 || unit.defusedThisTurn) {
-      return { ok: false, reason: '此單位本回合已行動（每個單位每回合只可做一次動作）。' };
-    }
+    if (unit.movedThisTurn) return { ok: false, reason: '此單位本回合已移動，不能再拆雷。' };
+    if (unit.attacksThisTurn > 0) return { ok: false, reason: '此單位本回合已攻擊，不能再拆雷。' };
+    if (unit.defusedThisTurn) return { ok: false, reason: '此單位本回合已拆雷。' };
     if (GAME_STATE.battle.ap < 1) return { ok: false, reason: 'AP 不足，請結束回合。' };
     if (!this.getMines().includes(mine)) return { ok: false, reason: '地雷不存在。' };
     if (!mine.revealed) return { ok: false, reason: '尚未發現該地雷，無法拆除。' };
@@ -2298,7 +2383,9 @@ const TURN_SYSTEM = {
     GAME_STATE.battle.selectedUnitId = null;
     GAME_STATE.battle.infoUnitId = null;
     GAME_STATE.battle.mode = 'both';
+    GAME_STATE.battle.assaultBonusUsed = { red: false, blue: false }; // 每方每回合一次突擊獎勵，新回合重設
     UNIT_SYSTEM.resetTurnFlags(side);
+    for (const u of GAME_STATE.units) u.assaultBonusThisTurn = false;
 
     // AI 防來回移動記憶：記錄上一個 AI 回合開始時的位置
     if (side === 'blue') {
@@ -2515,14 +2602,20 @@ const AI_SYSTEM = {
       : (GAME_STATE.mines || []).map(m => Object.assign({}, m));
     return {
       units: GAME_STATE.units.map(u => Object.assign({}, u, { anim: null })),
-      battle: { turn: GAME_STATE.battle.turn, side: GAME_STATE.battle.side, ap: GAME_STATE.battle.ap },
+      battle: {
+        turn: GAME_STATE.battle.turn, side: GAME_STATE.battle.side, ap: GAME_STATE.battle.ap,
+        assaultBonusUsed: Object.assign({ red: false, blue: false }, GAME_STATE.battle.assaultBonusUsed || {})
+      },
       mines
     };
   },
   _cloneSim(sim) {
     return {
       units: sim.units.map(u => Object.assign({}, u)),
-      battle: { turn: sim.battle.turn, side: sim.battle.side, ap: sim.battle.ap },
+      battle: {
+        turn: sim.battle.turn, side: sim.battle.side, ap: sim.battle.ap,
+        assaultBonusUsed: Object.assign({ red: false, blue: false }, sim.battle.assaultBonusUsed || {})
+      },
       mines: (sim.mines || []).map(m => Object.assign({}, m))
     };
   },
@@ -2548,10 +2641,11 @@ const AI_SYSTEM = {
     }
   },
   _simSignature(sim) {
-    const parts = [sim.battle.turn, sim.battle.side, sim.battle.ap];
+    const used = sim.battle.assaultBonusUsed || { red: false, blue: false };
+    const parts = [sim.battle.turn, sim.battle.side, sim.battle.ap, used.red ? 1 : 0, used.blue ? 1 : 0];
     for (const u of sim.units) {
       if (u.hp <= 0) continue;
-      parts.push(u.id, u.side, u.type, u.col, u.row, Math.round(u.hp), u.movedThisTurn ? 1 : 0, u.attacksThisTurn, u.actedThisTurn ? 1 : 0, u.defusedThisTurn ? 1 : 0);
+      parts.push(u.id, u.side, u.type, u.col, u.row, Math.round(u.hp), u.movedThisTurn ? 1 : 0, u.attacksThisTurn, u.actedThisTurn ? 1 : 0, u.defusedThisTurn ? 1 : 0, u.assaultBonusThisTurn ? 1 : 0);
     }
     const mines = sim.mines || [];
     if (mines.length) {
@@ -2571,12 +2665,13 @@ const AI_SYSTEM = {
   },
   _isActionLegalNow(action, side) {
     if (!action) return false;
-    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== side || GAME_STATE.battle.ap < 1 || GAME_STATE.animation) return false;
+    if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== side || GAME_STATE.animation) return false;
     if (action.type === 'attack') {
       const atk = UNIT_SYSTEM.getUnitById(action.attackerId);
       const tgt = UNIT_SYSTEM.getUnitById(action.targetId);
       return !!(atk && tgt && COMBAT_SYSTEM.getAttackReason(atk, tgt) === null);
     }
+    if (GAME_STATE.battle.ap < 1) return false;
     if (action.type === 'defuse') {
       const unit = UNIT_SYSTEM.getUnitById(action.unitId);
       const mine = typeof MINE_SYSTEM !== 'undefined' ? MINE_SYSTEM.getMineById(action.mineId) : null;
@@ -2589,12 +2684,17 @@ const AI_SYSTEM = {
     }
     return false;
   },
+  _simHasPendingAssaultBonus(sim, side) {
+    return (sim.units || []).some(u => u && u.hp > 0 && u.side === side && u.assaultBonusThisTurn === true);
+  },
   _simEndTurn(sim) {
     const nextSide = sim.battle.side === 'red' ? 'blue' : 'red';
     sim.battle.side = nextSide;
     sim.battle.ap = CONFIG.AP_PER_TURN;
+    sim.battle.assaultBonusUsed = { red: false, blue: false };
     if (nextSide === 'red') sim.battle.turn += 1;
     for (const u of sim.units) {
+      u.assaultBonusThisTurn = false;
       if (u.side === nextSide) {
         u.movedThisTurn = false;
         u.attacksThisTurn = 0;
@@ -2609,11 +2709,14 @@ const AI_SYSTEM = {
       const attacker = sim.units.find(u => u.id === action.attackerId);
       const target = sim.units.find(u => u.id === action.targetId);
       if (!attacker || !target) return;
+      const usedAssaultBonus = !!attacker.assaultBonusThisTurn;
+      const apCost = usedAssaultBonus ? 0 : 1;
       const dmg = COMBAT_SYSTEM.calcDamage(attacker, target);
       target.hp = Math.max(0, target.hp - dmg);
       attacker.attacksThisTurn += 1;
       attacker.actedThisTurn = true;
-      sim.battle.ap -= 1;
+      if (usedAssaultBonus) attacker.assaultBonusThisTurn = false;
+      sim.battle.ap -= apCost;
       if (target.hp <= 0) {
         const idx = sim.units.indexOf(target);
         if (idx >= 0) sim.units.splice(idx, 1);
@@ -2622,6 +2725,7 @@ const AI_SYSTEM = {
       this._withSim(sim, () => {
         const unit = sim.units.find(u => u.id === action.unitId);
         if (!unit) return;
+        const preAttackTargetIds = ASSAULT_SYSTEM.getAttackTargetIdsForAssault(unit);
         unit.movedThisTurn = true;
         unit.actedThisTurn = true;
         sim.battle.ap -= 1;
@@ -2643,6 +2747,9 @@ const AI_SYSTEM = {
             break; // 觸發地雷立即停止剩餘移動
           }
         }
+        if (unit.hp > 0 && sim.units.includes(unit)) {
+          ASSAULT_SYSTEM.tryGrantAssaultBonus(unit, preAttackTargetIds);
+        }
       });
     } else if (action.type === 'defuse') {
       this._withSim(sim, () => {
@@ -2656,7 +2763,7 @@ const AI_SYSTEM = {
         sim.battle.ap -= 1;
       });
     }
-    if (sim.battle.ap <= 0) this._simEndTurn(sim);
+    if (sim.battle.ap <= 0 && !this._simHasPendingAssaultBonus(sim, sim.battle.side)) this._simEndTurn(sim);
   },
   _distanceFieldCached(unitType, col, row) {
     if (!this._ctx) return this._distanceField(unitType, col, row);
@@ -2877,7 +2984,7 @@ const AI_SYSTEM = {
   chooseAction(side) {
     if (GAME_STATE.phase !== 'BATTLE') return null;
     if (GAME_STATE.battle.side !== side) return null;
-    if (GAME_STATE.battle.ap <= 0) return null;
+    if (GAME_STATE.battle.ap <= 0 && !ASSAULT_SYSTEM.hasPendingBonus(side)) return null;
 
     // 先使用本回合已規劃好的後續行動（以完整局面簽名驗證，狀態有變即重新規劃）
     const sigNow = this._stateSignature();
@@ -4022,11 +4129,12 @@ const UI_SYSTEM = {
       </ul>
       <h3>回合與行動點</h3>
       <ul>
-        <li>每方每回合擁有 <b>2 AP</b>；移動一次消耗 1 AP、攻擊一次消耗 1 AP；查看資料、選擇單位、結束回合消耗 0 AP。剩餘 AP 不會保留。</li>
-        <li><b>AP 用完後會自動結束回合</b>（玩家用完 2 AP 後自動輪到 AI；AI 用完 AP 後自動輪回玩家）。</li>
+        <li>每方每回合擁有 <b>2 AP</b>；移動一次消耗 1 AP、攻擊一次消耗 1 AP（突擊獎勵免費攻擊 0 AP）；查看資料、選擇單位、結束回合消耗 0 AP。剩餘 AP 不會保留。</li>
+        <li><b>AP 用完後會自動結束回合</b>（玩家用完 2 AP 後自動輪到 AI；AI 用完 AP 後自動輪回玩家）；但若有未使用的突擊獎勵，會等待該單位免費攻擊或玩家手動結束回合。</li>
         <li>行動順序：紅軍回合 → 藍軍回合 → 紅軍回合……直到分出勝負。</li>
-        <li><b>每個回合，每個單位只可做一次動作：</b>每個單位每回合只能選擇「移動一次」或「攻擊一次」其中一項；移動後不能再攻擊，攻擊後不能再移動，同一單位亦不能在同一回合攻擊多於一次（所有兵種都一樣）。</li>
-        <li>每方仍有 2 AP，可用於兩個不同單位各做一次動作；已行動的單位本回合不能再次行動，剩餘 AP 不會保留。</li>
+        <li><b>每個單位每回合最多移動 1 次、最多攻擊 1 次：</b>已取消「每單位每回合只可做一次動作」限制；同一單位可以用 2 AP 先<b>移動後攻擊</b>，但<b>攻擊後不可再移動</b>，亦不能同一回合攻擊多於一次（所有兵種都一樣）。不同單位可各自使用 AP 行動。</li>
+        <li><b>突擊獎勵（每方每回合限一次）：</b>當一個單位由原本沒有合法攻擊目標，移動後首次取得至少一個<b>新合法攻擊目標</b>（需計入射程、對地／對空、森林阻擋及敵軍阻擋），可立即獲得 <b>1 次免費攻擊</b>（不消耗 AP）。此獎勵只可用於該單位的該次攻擊、不可保留到下回合；免費攻擊仍然算該單位本回合唯一一次攻擊，並受所有原有攻擊規則限制。若起點已經在該敵人合法射程內，單純移動不會觸發獎勵。</li>
+        <li><b>拆雷</b>仍然算步兵該回合唯一一次動作；拆雷後不能移動或攻擊，已移動或攻擊的步兵亦不能拆雷。</li>
         <li><b>大炮</b>對地射程為 <b>${UNIT_TYPES.artillery.range}</b>、對空射程為 <b>${UNIT_TYPES.artillery.airRange}</b>；<b>戰機</b>可攻擊地面及敵方戰機。</li>
       </ul>
       <h3>移動與攻擊規則</h3>
@@ -4035,7 +4143,7 @@ const UI_SYSTEM = {
         <li>第一版攻擊 100% 命中、無最小射程；只要目標在射程內、符合攻擊類型且有足夠 AP 即可攻擊。所有攻擊（對地及對空）均受攻擊路線阻擋規則限制。</li>
         <li><b>攻擊路線阻擋：</b>由攻擊者往目標的六角格直線上，若中間有其他敵軍，攻擊只能命中該路線上的<b>第一個敵人</b>，後方敵人會被前方敵軍阻擋；己方單位不會阻擋攻擊路線。前方的敵人被消滅後，後方敵人才會成為可攻擊目標。AI 亦使用相同規則。</li>
         <li>傷害公式：<b>基礎攻擊力 × 兵種克制倍率 × 地形傷害倍率</b>（整數，HP 不低於 0）。森林步兵 ×0.7（受到傷害 -30%）；其他地形及單位沒有地形防禦加成。戰機不受地形防禦加成影響。</li>
-        <li><b>所有兵種都可以攻擊敵方戰機</b>（每次對空攻擊消耗 1 AP，且同樣受每回合每單位只可做一次動作限制）。對空基礎傷害：步兵 ${UNIT_TYPES.infantry.airAttack}、坦克 ${UNIT_TYPES.tank.airAttack}、大炮 ${UNIT_TYPES.artillery.airAttack}、戰機 ${UNIT_TYPES.aircraft.airAttack}、防空車 ${UNIT_TYPES.antiAir.airAttack}。對空射程：步兵 ${UNIT_TYPES.infantry.airRange}、坦克 ${UNIT_TYPES.tank.airRange}、大炮 ${UNIT_TYPES.artillery.airRange}、戰機 ${UNIT_TYPES.aircraft.airRange}、防空車 ${UNIT_TYPES.antiAir.airRange}。</li>
+        <li><b>所有兵種都可以攻擊敵方戰機</b>（每次對空攻擊消耗 1 AP，突擊獎勵免費攻擊則 0 AP；同樣受每單位每回合最多攻擊 1 次、移動後可攻擊、攻擊後不可移動等規則限制）。對空基礎傷害：步兵 ${UNIT_TYPES.infantry.airAttack}、坦克 ${UNIT_TYPES.tank.airAttack}、大炮 ${UNIT_TYPES.artillery.airAttack}、戰機 ${UNIT_TYPES.aircraft.airAttack}、防空車 ${UNIT_TYPES.antiAir.airAttack}。對空射程：步兵 ${UNIT_TYPES.infantry.airRange}、坦克 ${UNIT_TYPES.tank.airRange}、大炮 ${UNIT_TYPES.artillery.airRange}、戰機 ${UNIT_TYPES.aircraft.airRange}、防空車 ${UNIT_TYPES.antiAir.airRange}。</li>
         <li>對地攻擊力：步兵 ${UNIT_TYPES.infantry.attack}（射程 ${UNIT_TYPES.infantry.range}）、坦克 ${UNIT_TYPES.tank.attack}（射程 ${UNIT_TYPES.tank.range}）、大炮 ${UNIT_TYPES.artillery.attack}（射程 ${UNIT_TYPES.artillery.range}）、戰機 ${UNIT_TYPES.aircraft.attack}（射程 ${UNIT_TYPES.aircraft.range}）；防空車不能攻擊地面單位。對空攻擊不受地形減傷影響。</li>
         <li><b>森林阻擋火力（所有地面單位對地攻擊）：</b>步兵、坦克、大炮等地面單位對地攻擊時，只可攻擊射程內、且攻擊者與目標之間的<b>中間格</b>沒有森林的敵人。目標本身位於森林、或攻擊者本身位於森林，都不會直接被判定為阻擋（只檢查中間格）；即使步兵位於森林，只要前方中間格有另一格森林，該森林仍會阻擋火力。被森林阻擋的攻擊不合法、不扣 AP、不造成傷害，訊息顯示「森林阻擋火力」。對空攻擊及戰機（空中層）的攻擊不受森林阻擋。</li>
       </ul>
@@ -4646,8 +4754,13 @@ const UI_SYSTEM = {
       const layerText = infoUnit.layer === 'air' ? '空中層' : '地面層';
       let statusText = '';
       if (isOwn) {
-        const acted = infoUnit.actedThisTurn || infoUnit.movedThisTurn || infoUnit.attacksThisTurn > 0 || infoUnit.defusedThisTurn;
-        statusText = acted ? '本回合：已行動（每個單位每回合只可做一次動作）' : '本回合：可行動 1 次（移動或攻擊）';
+        const bonusTxt = infoUnit.assaultBonusThisTurn ? '（突擊獎勵：可免費攻擊 1 次）' : '';
+        if (infoUnit.defusedThisTurn) statusText = '本回合：已拆雷（不可再移動或攻擊）';
+        else if (infoUnit.attacksThisTurn > 0) statusText = infoUnit.movedThisTurn ? '本回合：已移動及攻擊，行動完成' : '本回合：已攻擊（不可再移動）';
+        else if (infoUnit.movedThisTurn) statusText = infoUnit.assaultBonusThisTurn
+          ? '本回合：已移動，可免費攻擊 1 次（突擊獎勵）'
+          : '本回合：已移動，可攻擊 1 次（攻擊後不可移動）';
+        else statusText = '本回合：可行動（移動 1 次及／或攻擊 1 次）' + bonusTxt;
       }
       const mult = TERRAIN_SYSTEM.getIncomingDamageMultiplier(infoUnit);
       const terrainName = TERRAIN_SYSTEM.getTerrainName(infoUnit.col, infoUnit.row);
@@ -4783,6 +4896,7 @@ const GAME_CONTROLLER = {
     if (GAME_STATE.ai.running) return;
     if (GAME_STATE.animation) return;
     if (GAME_STATE.battle.ap > 0) return;
+    if (ASSAULT_SYSTEM.hasPendingBonus('red')) return; // 突擊獎勵未用，等待玩家選擇攻擊或手動結束回合
     this.clearAutoEnd();
     const token = GAME_STATE.ai.token;
     this.autoEndTimer = setTimeout(() => {
@@ -4792,6 +4906,7 @@ const GAME_CONTROLLER = {
       if (GAME_STATE.battle.side !== 'red' || GAME_STATE.ai.running) return;
       if (GAME_STATE.animation) return;
       if (GAME_STATE.battle.ap > 0) return;
+      if (ASSAULT_SYSTEM.hasPendingBonus('red')) return;
       this.onPlayerEndTurn();
     }, 750);
   },
@@ -4820,20 +4935,23 @@ const GAME_CONTROLLER = {
     const def = result.unit ? UNIT_TYPES[result.unit.type] : null;
     const unitName = def ? def.name : '單位';
     const triggered = result.triggeredMine;
+    const hasAssaultBonus = !!(result.assaultBonusGranted || (result.unit && result.unit.assaultBonusThisTurn));
     if (triggered) {
       const remaining = triggered.killed ? '並被擊毀' : `（剩餘 HP ${triggered.remainingHp}）`;
       let text = `${sideName} ${unitName} 進入地雷格，地雷爆炸！受到 ${triggered.damage} 傷害${remaining}（剩餘 AP ${GAME_STATE.battle.ap}）。`;
-      if (result.unitSide === 'red' && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.ap <= 0) {
+      if (hasAssaultBonus) text += ' 突擊獎勵：可免費攻擊 1 次！';
+      else if (result.unitSide === 'red' && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.ap <= 0) {
         text += ' AP 已用完，回合即將自動結束…';
       }
       UI_SYSTEM.setMessage('battle', text, 'error');
     } else {
       let text = `${sideName} ${unitName} 完成移動（剩餘 AP ${GAME_STATE.battle.ap}）。`;
       if (result.discovered && result.discovered.length) text += ' 步兵發現敵方地雷（位置已標示）。';
-      if (result.unitSide === 'red' && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.ap <= 0) {
+      if (hasAssaultBonus) text += ' 突擊獎勵：可免費攻擊 1 次！';
+      else if (result.unitSide === 'red' && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.ap <= 0) {
         text += ' AP 已用完，回合即將自動結束…';
       }
-      UI_SYSTEM.setMessage('battle', text, result.discovered && result.discovered.length ? 'warn' : 'info');
+      UI_SYSTEM.setMessage('battle', text, (result.discovered && result.discovered.length) || hasAssaultBonus ? 'warn' : 'info');
     }
     if (result.unitSide === 'red' && result.unit && GAME_STATE.phase === 'BATTLE' && GAME_STATE.battle.selectedUnitId === result.unit.id) {
       GAME_STATE.battle.infoUnitId = result.unit.id;
@@ -4861,7 +4979,7 @@ const GAME_CONTROLLER = {
     if (!res.ok) return res;
     const sideName = res.unit.side === 'red' ? '紅軍' : '藍軍';
     let text = `${sideName} 步兵拆除地雷：地雷已拆除（剩餘 AP ${GAME_STATE.battle.ap}）。`;
-    if (res.unit.side === 'red' && GAME_STATE.battle.ap <= 0) text += ' AP 已用完，回合即將自動結束…';
+    if (res.unit.side === 'red' && GAME_STATE.battle.ap <= 0 && !ASSAULT_SYSTEM.hasPendingBonus('red')) text += ' AP 已用完，回合即將自動結束…';
     UI_SYSTEM.setMessage('battle', text, 'good');
     if (res.unit.side === 'red') this.scheduleAutoEndIfNeeded();
     UI_SYSTEM.update();
@@ -4902,16 +5020,18 @@ const GAME_CONTROLLER = {
     const atkName = UNIT_TYPES[attacker.type].name;
     const tgtName = UNIT_TYPES[target.type].name;
     const sideName = attacker.side === 'red' ? '紅軍' : '藍軍';
+    const bonusTag = res.usedAssaultBonus ? '（突擊獎勵免費攻擊）' : '';
+    const autoEndTag = (attacker.side === 'red' && GAME_STATE.battle.ap <= 0 && !ASSAULT_SYSTEM.hasPendingBonus('red'))
+      ? ' AP 已用完，回合即將自動結束…'
+      : '';
     if (res.victory) {
       const won = res.victory.winner === 'red';
-      UI_SYSTEM.setMessage('battle', `${sideName} ${atkName} 擊毀 ${tgtName}！${won ? '紅軍勝利！' : '藍軍勝利！'}`, won ? 'good' : 'error');
+      UI_SYSTEM.setMessage('battle', `${sideName} ${atkName} 擊毀 ${tgtName}！${bonusTag}${won ? '紅軍勝利！' : '藍軍勝利！'}`, won ? 'good' : 'error');
     } else if (res.killed) {
-      let text = `${sideName} ${atkName} 擊毀 ${tgtName}！（剩餘 AP ${GAME_STATE.battle.ap}）`;
-      if (attacker.side === 'red' && GAME_STATE.battle.ap <= 0) text += ' AP 已用完，回合即將自動結束…';
+      const text = `${sideName} ${atkName} 擊毀 ${tgtName}！${bonusTag}（剩餘 AP ${GAME_STATE.battle.ap}）${autoEndTag}`;
       UI_SYSTEM.setMessage('battle', text, 'good');
     } else {
-      let text = `${sideName} ${atkName} 攻擊 ${tgtName}，造成 ${res.damage} 傷害（目標剩餘 HP ${res.targetRemainingHp}，剩餘 AP ${GAME_STATE.battle.ap}）。`;
-      if (attacker.side === 'red' && GAME_STATE.battle.ap <= 0) text += ' AP 已用完，回合即將自動結束…';
+      const text = `${sideName} ${atkName} 攻擊 ${tgtName}，造成 ${res.damage} 傷害${bonusTag}（目標剩餘 HP ${res.targetRemainingHp}，剩餘 AP ${GAME_STATE.battle.ap}）。${autoEndTag}`;
       UI_SYSTEM.setMessage('battle', text, 'info');
     }
 
@@ -4956,7 +5076,7 @@ const GAME_CONTROLLER = {
     if (token !== GAME_STATE.ai.token) return;
     if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
     if (GAME_STATE.animation) return;
-    if (GAME_STATE.battle.ap <= 0) {
+    if (GAME_STATE.battle.ap <= 0 && !ASSAULT_SYSTEM.hasPendingBonus('blue')) {
       setTimeout(() => {
         if (token === GAME_STATE.ai.token) this.finishAITurn(token);
       }, 700);
@@ -4969,7 +5089,7 @@ const GAME_CONTROLLER = {
     if (token !== GAME_STATE.ai.token) return;
     if (GAME_STATE.phase !== 'BATTLE' || GAME_STATE.battle.side !== 'blue') return;
     if (GAME_STATE.animation) return;
-    if (GAME_STATE.battle.ap <= 0) { this.finishAITurn(token); return; }
+    if (GAME_STATE.battle.ap <= 0 && !ASSAULT_SYSTEM.hasPendingBonus('blue')) { this.finishAITurn(token); return; }
 
     const action = AI_SYSTEM.chooseAction('blue');
     if (!action) { this.finishAITurn(token); return; }
@@ -5089,7 +5209,7 @@ const GAME_CONTROLLER = {
         const enemy = (clicked && clicked.side !== 'red') ? clicked : enemyAtTile;
         battle.infoUnitId = enemy.id;
         let reason;
-        if (battle.ap < 1) {
+        if (battle.ap < 1 && !selected.assaultBonusThisTurn) {
           reason = 'AP 已用完，回合即將自動結束…';
         } else if (!UNIT_TYPES[selected.type].targets.includes(enemy.layer)) {
           reason = selected.type === 'antiAir' ? '防空車只能攻擊戰機，不能攻擊地面單位。' : `${UNIT_TYPES[selected.type].name}無法攻擊該目標。`;
