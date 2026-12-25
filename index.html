@@ -727,22 +727,22 @@ const UNIT_TYPES = {
   aircraft: {
     name: '戰機', en: 'Aircraft', short: '機',
     cost: 350, hp: 150,
-    attack: 80, range: 2,
+    attack: 80, range: 4,
     airAttack: 60, airRange: 4,
     move: 8,
     layer: 'air', targets: ['ground', 'air'],
     maxAttacks: 1, canAttackAfterMove: false,
-    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 2）；對空攻擊 60（射程 4）。每回合只可做一次動作（移動或攻擊）。'
+    desc: '移動 8，不受地形限制，可飛越地形及地面部隊。對地攻擊 80（射程 4）；對空攻擊 60（射程 4）。每回合只可做一次動作（移動或攻擊）。'
   },
   antiAir: {
     name: '防空車', en: 'Anti-Air', short: '防',
     cost: 150, hp: 120,
     attack: 0, range: 2,
-    airAttack: 70, airRange: 5,
+    airAttack: 70, airRange: 4,
     move: 3,
     layer: 'ground', targets: ['air'],
     maxAttacks: 1, canAttackAfterMove: false,
-    desc: '專門對空：對空攻擊 70（射程 5），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。每回合只可做一次動作（移動或攻擊）。'
+    desc: '專門對空：對空攻擊 70（射程 4），不能攻擊地面單位（對地射程設定為 2）。不能進入森林。每回合只可做一次動作（移動或攻擊）。'
   }
 };
 
